@@ -102,6 +102,7 @@ h1 { font: 500 clamp(2.5rem, 5.2vw, 5rem)/0.98 Georgia, "Times New Roman", serif
 .viewport { position: absolute; inset: 0; cursor: grab; }
 .viewport:active { cursor: grabbing; }
 .viewport canvas { display: block; }
+.scene-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 0.9rem; }
 .view-reset {
   position: absolute; top: 8px; right: 11px; color: #eff6f8;
   border-color: #84909a; background: #293744b0;
