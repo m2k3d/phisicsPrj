@@ -47,6 +47,42 @@ async function dragWire(page: Page, worldX: number) {
   await page.mouse.up()
 }
 
+test('разворачивает установку и сохраняет возможность измерения', async ({ page }) => {
+  await openApparatus(page)
+  const canvas = page.locator('canvas')
+  const initial = (await canvas.boundingBox())!
+  await page.getByRole('switch', { name: 'Звук' }).click()
+  await page.getByRole('button', { name: 'Груз 100 г', exact: true }).click()
+  await page.getByRole('button', { name: 'На весь экран', exact: true }).click({ timeout: 3000 })
+  const exit = page.getByRole('button', { name: 'Выйти из полноэкранного режима' })
+  await expect(exit).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('laboratory'))).toBe(true)
+  await expect.poll(async () => (await canvas.boundingBox())!.height).toBeGreaterThan(initial.height)
+  await dragWire(page, -0.110)
+  await expect(page.getByTestId('frequency')).toHaveText('70,30')
+  await exit.click()
+  await expect(page.getByRole('button', { name: 'На весь экран', exact: true })).toBeVisible()
+  await expect.poll(async () => (await canvas.boundingBox())!.height).toBe(initial.height)
+  await expect(page.getByTestId('frequency')).toHaveText('70,30')
+
+  await page.getByRole('button', { name: 'На весь экран', exact: true }).click()
+  await expect(exit).toBeVisible()
+  await page.evaluate(() => document.exitFullscreen())
+  await expect(page.getByRole('button', { name: 'На весь экран', exact: true })).toBeVisible()
+})
+
+test('разворачивает установку в окне без поддержки Fullscreen API', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openApparatus(page)
+  await page.getByRole('button', { name: 'На весь экран', exact: true }).click({ timeout: 3000 })
+  const section = page.getByRole('region', { name: 'Лабораторная установка' })
+  await expect.poll(() => section.boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 })
+  await expect(page.getByRole('button', { name: 'Выйти из полноэкранного режима' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'На весь экран', exact: true })).toBeFocused()
+})
+
 async function imageDifference(page: Page, before: Buffer, after: Buffer, crop?: { x: number; y: number }) {
   return page.evaluate(async ({ images, crop }) => {
     const width = crop ? 7 : 160

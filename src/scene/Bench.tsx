@@ -14,9 +14,18 @@ function Camera({ controls, version }: {
 }) {
   const { camera, size, invalidate } = useThree()
   const zoom = viewZoom(size.width, size.height)
+  const previous = useRef<{ zoom: number; version: number }>(null)
 
   useLayoutEffect(() => {
-    if (!(camera instanceof OrthographicCamera)) return
+    if (!(camera instanceof OrthographicCamera) || zoom <= 0) return
+    const last = previous.current
+    previous.current = { zoom, version }
+    if (last?.version === version) {
+      camera.zoom *= zoom / last.zoom
+      camera.updateProjectionMatrix()
+      invalidate()
+      return
+    }
     const orbit = controls.current
     const damping = orbit?.enableDamping ?? false
     if (orbit) {
