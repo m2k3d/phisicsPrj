@@ -42,13 +42,13 @@ blender --background --factory-startup --disable-autoexec \
   assets/blender/v3/laboratory_v3_1.blend --python-exit-code 1 \
   --python assets/blender/v3/scripts/export_laboratory_v3_1.py -- "$LAB_WEB_EXPORT_DIR"
 mkdir -p public/models
-npx --yes gltfpack@1.3.0 -cc -ce ext -kn -si 0.28 -se 0.004 -sp \
+npx --yes gltfpack@1.3.0 -cc -ce ext -kn -si 0.28 -se 0.0003 \
   -i "$LAB_WEB_EXPORT_DIR/lab-apparatus.glb" -o public/models/lab-apparatus.glb
-npx --yes gltfpack@1.3.0 -cc -ce ext -kn -si 0.5 -se 0.004 -sp \
+npx --yes gltfpack@1.3.0 -cc -ce ext -kn \
   -i "$LAB_WEB_EXPORT_DIR/lab-weights.glb" -o public/models/lab-weights.glb
 ```
 
-Два файла занимают 302 КБ и содержат 52 468 треугольников. Материалы, надписи, крючки и точки привязки берутся из Blender. У акриловых корпусов в веб-версии прозрачность через альфа-смешивание. Струны, показания и график на экране рисует приложение. Для запуска сайта Blender не нужен, пакеты уже лежат в репозитории.
+Два файла занимают около 484 КБ и содержат 93 221 треугольник. При экспорте установки ограничена погрешность упрощения геометрии, чтобы сохранить круглую форму ручек осциллографа. Геометрия грузов, включая фаски и кольца, сжимается без упрощения. Для металлов используются изотропные отражения, для акриловых корпусов — альфа-смешивание. Струны, показания и график на экране рисует приложение. Для запуска сайта Blender не нужен, пакеты уже лежат в репозитории.
 
 ## Параметры и проверки
 

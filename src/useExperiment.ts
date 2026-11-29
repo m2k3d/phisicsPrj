@@ -102,14 +102,16 @@ export function useExperiment() {
     }
     setPhase('measuring')
     setReading(null)
-    if (sound) audio.current.play(frequencyHz, Math.abs(displacementM))
+    if (sound && !slow) audio.current.play(frequencyHz, Math.abs(displacementM))
   }
 
   function changeSpeed() {
     const now = performance.now()
-    motion.current.clock.setSlowMotion(!slow, now)
-    modelTime.current.setSlowMotion(!slow, now)
-    setSlow(!slow)
+    const nextSlow = !slow
+    motion.current.clock.setSlowMotion(nextSlow, now)
+    modelTime.current.setSlowMotion(nextSlow, now)
+    if (nextSlow) audio.current.silence()
+    setSlow(nextSlow)
   }
 
   function changeSound() {

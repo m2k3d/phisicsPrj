@@ -107,7 +107,8 @@ function App() {
             <button type="button" role="switch" aria-checked={lab.slow} onClick={lab.changeSpeed}>
               <span className="toggle-indicator" aria-hidden="true" /> Замедление ×40
             </button>
-            <button type="button" role="switch" aria-checked={lab.sound} onClick={lab.changeSound}>
+            <button type="button" role="switch" aria-checked={lab.sound} onClick={lab.changeSound}
+              title={lab.slow ? 'Звук воспроизводится только в реальном времени' : undefined}>
               <span className="toggle-indicator" aria-hidden="true" /> Звук
             </button>
             <button type="button" className="fullscreen-toggle" ref={fullscreenButton} onClick={toggleFullscreen}

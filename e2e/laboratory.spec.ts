@@ -153,13 +153,21 @@ test('груз можно выбрать прямо в лотке, а ракур
   await expect.poll(async () => imageDifference(page, withWeight, await canvas.screenshot())).toBeLessThan(0.6)
 })
 
-test('секундомер идёт по времени модели, звук сохраняет физическую частоту', async ({ page }) => {
+test('секундомер идёт по времени модели, а звук при замедлении отключается', async ({ page }) => {
   await page.addInitScript(() => {
     const calls: { frequency: number; wave: string }[] = []
-    Object.assign(window, { audioCalls: calls })
+    const noteStops: number[][] = []
+    Object.assign(window, { audioCalls: calls, noteStops })
     const create = AudioContext.prototype.createOscillator
     AudioContext.prototype.createOscillator = function () {
       const oscillator = create.call(this)
+      const stopTimes: number[] = []
+      noteStops.push(stopTimes)
+      const stop = oscillator.stop.bind(oscillator)
+      oscillator.stop = time => {
+        stopTimes.push(time ?? 0)
+        stop(time)
+      }
       const set = oscillator.frequency.setValueAtTime.bind(oscillator.frequency)
       oscillator.frequency.setValueAtTime = (frequency, time) => {
         calls.push({ frequency, wave: oscillator.type })
@@ -181,8 +189,10 @@ test('секундомер идёт по времени модели, звук �
   await page.getByRole('button', { name: 'Груз 300 г', exact: true }).click()
   await pluck.focus()
   await page.keyboard.press('Enter')
-  await expect(readout).toHaveText('121,77')
   await slowdown.click()
+  const [stopTimes] = await page.evaluate(() => (window as Window & { noteStops: number[][] }).noteStops)
+  expect(stopTimes).toHaveLength(2)
+  expect(stopTimes[1]).toBeLessThan(stopTimes[0])
   await page.getByRole('button', { name: 'Пуск', exact: true }).click()
   await pluck.click()
   await expect(page.getByText('Измеряет пять периодов…')).toBeVisible()
@@ -195,13 +205,18 @@ test('секундомер идёт по времени модели, звук �
   await expect(readout).toHaveText('121,77', { timeout: 7000 })
   expect(await tones()).toEqual([
     { frequency: expect.closeTo(121.767, 2), wave: 'triangle' },
-    { frequency: expect.closeTo(121.767, 2), wave: 'triangle' },
   ])
   await page.getByRole('button', { name: 'Сброс', exact: true }).click()
   await expect(stopwatch).toHaveText('0,000')
 
-  await sound.click()
   await slowdown.click()
+  await pluck.click()
+  await expect(readout).toHaveText('121,77')
+  expect(await tones()).toEqual([
+    { frequency: expect.closeTo(121.767, 2), wave: 'triangle' },
+    { frequency: expect.closeTo(121.767, 2), wave: 'triangle' },
+  ])
+  await sound.click()
   await pluck.click()
   await expect(readout).toHaveText('121,77')
   expect(await tones()).toHaveLength(2)

@@ -71,6 +71,14 @@ def export(path, collection):
 
 
 def export_models(directory):
+    # The procedural brushed metals have no UV tangent frame in glTF.
+    # Export isotropic reflections so WebGL can shade them on every face.
+    for material in bpy.data.materials:
+        if material.node_tree is not None:
+            for node in material.node_tree.nodes:
+                if node.type == "BSDF_PRINCIPLED":
+                    node.inputs["Anisotropic"].default_value = 0
+
     acrylic = bpy.data.materials["Measurement | acrylic"]
     shader = next(node for node in acrylic.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
     # Keep the pickups see-through without a full-scene refraction pass in WebGL.
