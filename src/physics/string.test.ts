@@ -5,6 +5,7 @@ import {
   getStringParameters,
   getAmplitude,
   getDisplacement,
+  getSuspensionAngle,
 } from './string'
 
 const referenceFrequencies = [
@@ -49,5 +50,18 @@ describe('натянутая стальная струна', () => {
     expect(getDisplacement(pluck, 0, 0)).toBe(0)
     expect(getDisplacement(pluck, 0, 1)).toBe(0)
     expect(getDisplacement(pluck, 0, 0.25)).toBeCloseTo(0.004 / Math.sqrt(2), 10)
+  })
+
+  it('слегка смещает подвес в сторону щипка, затем раскачивает его с затуханием', () => {
+    const pullM = 0.023
+    const initial = getSuspensionAngle(pullM, 0)
+    const lowerEndShiftM = 0.30 * Math.sin(initial)
+    expect(lowerEndShiftM).toBeGreaterThan(0.001)
+    expect(lowerEndShiftM).toBeLessThan(0.003)
+    expect(getSuspensionAngle(-pullM, 0)).toBe(-initial)
+    expect(getSuspensionAngle(pullM, 0.001)).toBeCloseTo(initial, 6)
+    expect(getSuspensionAngle(pullM, 0.6)).toBeLessThan(0)
+    expect(getSuspensionAngle(pullM, 1.2)).toBeGreaterThan(0)
+    expect(getSuspensionAngle(pullM, 3)).toBe(0)
   })
 })

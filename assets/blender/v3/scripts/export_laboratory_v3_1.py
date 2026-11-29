@@ -89,8 +89,13 @@ def export_models(directory):
     directory.mkdir(parents=True, exist_ok=True)
     # Snapshot the original objects so their names and transforms survive batching.
     sources = {obj.name: obj for obj in bpy.context.scene.objects}
+    hook_meshes = {
+        f"STR_{tag}_HOOK_SEAT": [sources[f"HOOK_CRIMP_{tag}"], sources[f"HOOK_WIRE_{tag}"]]
+        for tag in ("01", "02", "03")
+    }
+    moving = {mesh for meshes in hook_meshes.values() for mesh in meshes}
     static = [obj for name in STATIC_COLLECTIONS for obj in bpy.data.collections[name].objects
-              if obj.type == "MESH" and obj.name != "OSCILLOSCOPE_DISPLAY_SURFACE"]
+              if obj.type == "MESH" and obj.name != "OSCILLOSCOPE_DISPLAY_SURFACE" and obj not in moving]
     apparatus = bpy.data.collections.new("Web apparatus")
     bpy.context.scene.collection.children.link(apparatus)
     origin = sources["LAB_ROOT"].matrix_world.inverted()
@@ -99,7 +104,9 @@ def export_models(directory):
     for name in ["LAB_ROOT", "OSCILLOSCOPE_DISPLAY", "STOPWATCH_DISPLAY", *anchors]:
         source = sources[name]
         source.name = "Source_" + name
-        add_anchor(name, origin @ source.matrix_world, apparatus)
+        anchor = add_anchor(name, origin @ source.matrix_world, apparatus)
+        if name in hook_meshes:
+            batch_geometry(hook_meshes[name], source.matrix_world.inverted(), apparatus, depsgraph, parent=anchor)
     batch_geometry(static, origin, apparatus, depsgraph)
     export(directory / "lab-apparatus.glb", apparatus)
 

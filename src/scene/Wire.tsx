@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { CylinderGeometry, Mesh, Plane, PlaneGeometry, Vector3 } from 'three'
+import { CylinderGeometry, Group, Mesh, Plane, PlaneGeometry, Vector3 } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { getAmplitude, getDisplacement, type DiameterMm } from '../physics/string'
+import { getAmplitude, getDisplacement, getSuspensionAngle, type DiameterMm } from '../physics/string'
 import type { Experiment } from '../useExperiment'
 const intersection = new Vector3()
 const vertexShader = `
@@ -21,19 +21,21 @@ const fragmentShader = `
   }
 `
 
-export function Wire({ top, end, diameter, lab, controls }: {
+export function Wire({ top, end, diameter, lab, controls, children }: {
   top: Vector3
   end: Vector3
   diameter: DiameterMm
   lab: Experiment
   controls: RefObject<OrbitControlsImpl | null>
+  children: ReactNode
 }) {
   const selected = lab.diameter === diameter
   const dragging = useRef<{ id: number; fromX: number } | null>(null)
   const envelope = useRef<Mesh>(null)
+  const suspension = useRef<Group>(null)
   const length = top.distanceTo(end)
-  const midpoint = useMemo(() => top.clone().lerp(end, 0.5), [top, end])
-  const wirePlane = useMemo(() => new Plane(new Vector3(0, 0, 1), -midpoint.z), [midpoint])
+  const midpoint = useMemo(() => end.clone().sub(top).multiplyScalar(0.5), [top, end])
+  const wirePlane = useMemo(() => new Plane(new Vector3(0, 0, 1), -top.z), [top])
   // Keep sub-pixel steel wires visible at the initial viewing distance.
   const radius = 0.00042 + diameter * 0.00065
   const cylinder = useMemo(() => new CylinderGeometry(radius, radius, length, 8, 40), [radius, length])
@@ -69,8 +71,13 @@ export function Wire({ top, end, diameter, lab, controls }: {
     const time = motion.clock.elapsedSeconds(performance.now())
     const amplitudeM = pluck ? getAmplitude(pluck, time) : 0
     const oscillating = amplitudeM > 0.00038
-    if (oscillating) invalidate()
-    const displacementM = selected ? motion.dragM ?? (pluck && lab.slow && oscillating ? getDisplacement(pluck, time, 0.5) : 0) : 0
+    const dragM = selected ? motion.dragM : null
+    const angle = dragM !== null
+      ? getSuspensionAngle(dragM, 0)
+      : pluck ? getSuspensionAngle(pluck.initialDisplacementM, time) : 0
+    if (suspension.current) suspension.current.rotation.z = angle
+    if (oscillating || (pluck && angle !== 0)) invalidate()
+    const displacementM = dragM ?? (pluck && lab.slow && oscillating ? getDisplacement(pluck, time, 0.5) : 0)
     const widthM = lab.slow ? 0 : amplitudeM
     const bend = displacementM
 
@@ -128,19 +135,22 @@ export function Wire({ top, end, diameter, lab, controls }: {
   }
 
   return (
-    <group position={midpoint}>
-      <mesh geometry={cylinder} frustumCulled={false}>
-        <meshStandardMaterial color={selected ? '#f0af59' : '#c8d5dd'}
-          emissive={selected ? '#a26022' : '#52626b'} emissiveIntensity={0.48} metalness={0.19} roughness={0.34} />
-      </mesh>
-      <mesh ref={envelope} geometry={ribbon} visible={false} frustumCulled={false}>
-        <shaderMaterial transparent depthWrite={false} vertexShader={vertexShader} fragmentShader={fragmentShader} />
-      </mesh>
-      <mesh visible={false} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
-        onPointerOver={event => { event.nativeEvent.target instanceof HTMLElement && (event.nativeEvent.target.style.cursor = lab.mass ? 'grab' : 'pointer') }}
-        onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
-        <boxGeometry args={[0.044, length * 0.62, 0.026]} />
-      </mesh>
+    <group ref={suspension} position={top}>
+      {children}
+      <group position={midpoint}>
+        <mesh geometry={cylinder} frustumCulled={false}>
+          <meshStandardMaterial color={selected ? '#f0af59' : '#c8d5dd'}
+            emissive={selected ? '#a26022' : '#52626b'} emissiveIntensity={0.48} metalness={0.19} roughness={0.34} />
+        </mesh>
+        <mesh ref={envelope} geometry={ribbon} visible={false} frustumCulled={false}>
+          <shaderMaterial transparent depthWrite={false} vertexShader={vertexShader} fragmentShader={fragmentShader} />
+        </mesh>
+        <mesh visible={false} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+          onPointerOver={event => { event.nativeEvent.target instanceof HTMLElement && (event.nativeEvent.target.style.cursor = lab.mass ? 'grab' : 'pointer') }}
+          onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
+          <boxGeometry args={[0.044, length * 0.62, 0.026]} />
+        </mesh>
+      </group>
     </group>
   )
 }

@@ -40,15 +40,32 @@ function getApparatus(source: Object3D, weightSource: Object3D) {
         top.y <= end.y || mid.distanceTo(top.clone().lerp(end, 0.5)) > 0.0005) {
       throw new Error(`Неверные точки крепления струны ${name}`)
     }
-    return { diameter, top, end, hook: pose(anchor('HOOK_SEAT')) }
+    const hookObject = anchor('HOOK_SEAT')
+    const hook = pose(hookObject)
+    hook.position.sub(top)
+    hookObject.removeFromParent()
+    hookObject.position.set(0, 0, 0)
+    hookObject.quaternion.identity()
+    return { diameter, top, end, hook, hookObject }
   })
 
   const weights = massesG.map(mass => ({
     mass,
-    object: requiredNode(weightSource, `WEIGHT_${mass}`).clone(),
+    object: requiredNode(weightSource, `WEIGHT_${mass}`),
     slot: pose(requiredNode(apparatus, `RACK_SLOT_${mass}`)),
   }))
   return { apparatus, channels, weights, scope, stopwatch }
+}
+
+function Weight({ lab, mass, object }: { lab: Experiment; mass: (typeof massesG)[number]; object: Object3D }) {
+  const weight = useMemo(() => object.clone(), [object])
+  return (
+    <group onClick={event => { event.stopPropagation(); lab.mountWeight(lab.mass === mass ? null : mass) }}
+      onPointerOver={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = 'pointer' }}
+      onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
+      <primitive object={weight} />
+    </group>
+  )
 }
 
 export function Apparatus({ lab, controls }: {
@@ -59,7 +76,7 @@ export function Apparatus({ lab, controls }: {
     `${modelsPath}lab-apparatus.glb`, `${modelsPath}lab-weights.glb`,
   ], false, true)
   const model = useMemo(() => getApparatus(apparatus, weights), [apparatus, weights])
-  const selected = model.channels[strings.indexOf(lab.diameter)]
+  const mounted = model.weights.find(weight => weight.mass === lab.mass)
 
   return (
     <>
@@ -70,15 +87,17 @@ export function Apparatus({ lab, controls }: {
       <group {...model.stopwatch}>
         <group rotation-x={displayRotation}><StopwatchDisplay seconds={lab.watchS} /></group>
       </group>
-      {model.channels.map(({ diameter, top, end }) => (
-        <Wire key={diameter} top={top} end={end} diameter={diameter} lab={lab} controls={controls} />
+      {model.channels.map(({ diameter, top, end, hook, hookObject }) => (
+        <Wire key={diameter} top={top} end={end} diameter={diameter} lab={lab} controls={controls}>
+          <group {...hook}>
+            <primitive object={hookObject} />
+            {diameter === lab.diameter && mounted && <Weight lab={lab} {...mounted} />}
+          </group>
+        </Wire>
       ))}
-      {model.weights.map(({ mass, object, slot }) => (
-        <group key={mass} {...(lab.mass === mass ? selected.hook : slot)}
-          onClick={event => { event.stopPropagation(); lab.mountWeight(lab.mass === mass ? null : mass) }}
-          onPointerOver={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = 'pointer' }}
-          onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
-          <primitive object={object} />
+      {model.weights.filter(weight => weight !== mounted).map(weight => (
+        <group key={weight.mass} {...weight.slot}>
+          <Weight lab={lab} {...weight} />
         </group>
       ))}
     </>

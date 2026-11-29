@@ -98,6 +98,36 @@ async function imageDifference(page: Page, before: Buffer, after: Buffer, crop?:
   }, { images: [before, after].map(image => image.toString('base64')), crop })
 }
 
+test('при оттягивании движутся крючок и подвешенный груз', async ({ page }) => {
+  await openApparatus(page)
+  await page.getByRole('switch', { name: 'Звук' }).click()
+  await page.getByRole('button', { name: 'Груз 300 г', exact: true }).click()
+  const canvas = page.locator('canvas')
+  await canvas.scrollIntoViewIfNeeded()
+  const rest = await canvas.screenshot({ scale: 'css' })
+
+  const pull = await projectPoint(page, [-0.110, 0.285, 0])
+  const hook = await projectPoint(page, [-0.114, 0.120, 0])
+  const weight = await projectPoint(page, [-0.127, 0.070, 0])
+  const rack = await projectPoint(page, [0.311, 0.027, 0.036])
+  const crop = ({ x, y }: { x: number; y: number }) => ({
+    x: Math.round(x - pull.bounds.x), y: Math.round(y - pull.bounds.y),
+  })
+
+  await page.mouse.move(pull.x, pull.y)
+  await page.mouse.down()
+  await page.mouse.move(pull.x + 34, pull.y, { steps: 5 })
+  const held = await canvas.screenshot({ scale: 'css' })
+  expect(await imageDifference(page, rest, held, crop(hook))).toBeGreaterThan(2)
+  expect(await imageDifference(page, rest, held, crop(weight))).toBeGreaterThan(2)
+  expect(await imageDifference(page, rest, held, crop(rack))).toBeLessThan(1)
+
+  await page.mouse.up()
+  await expect(page.getByTestId('frequency')).toHaveText('121,77')
+  await expect.poll(async () => imageDifference(page, rest, await canvas.screenshot({ scale: 'css' }), crop(weight)),
+    { timeout: 5000 }).toBeLessThan(1)
+})
+
 test('измеряет все девять сочетаний при прямом щипке', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
