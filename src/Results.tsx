@@ -49,9 +49,9 @@ function SignalPlot({ pluck, reading }: { pluck: Pluck | null; reading: Reading 
   )
 }
 
-export function Results({ lab }: { lab: Experiment }) {
+export function Results({ lab, inert }: { lab: Experiment; inert: boolean }) {
   return (
-    <div className="observations">
+    <div className="observations" inert={inert}>
       <section className="observation" aria-labelledby="signal-title">
         <h2 id="signal-title">График колебаний</h2>
         <p>{lab.reading ? `${measuredPeriods} периодов за ${format(lab.reading.durationS * 1000, 2)} мс` : 'Смещение середины струны во времени'}</p>

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { massesG, strings } from './physics/string'
 import { Bench } from './scene/Bench'
@@ -38,24 +39,85 @@ function Instruments({ lab }: { lab: Experiment }) {
 
 function App() {
   const lab = useExperiment()
+  const laboratory = useRef<HTMLElement>(null)
+  const fullscreenButton = useRef<HTMLButtonElement>(null)
+  const [screenMode, setScreenMode] = useState<'native' | 'expanded' | null>(null)
+  const expanded = screenMode === 'expanded'
+  const fullscreenLabel = screenMode ? 'Выйти из полноэкранного режима' : 'На весь экран'
+
+  useEffect(() => {
+    function syncFullscreen(event: Event) {
+      if (event.target !== laboratory.current) return
+      const active = document.fullscreenElement === laboratory.current
+      setScreenMode(active ? 'native' : null)
+      if (!active) fullscreenButton.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen)
+  }, [])
+
+  function closeExpanded() {
+    setScreenMode(null)
+    fullscreenButton.current?.focus({ preventScroll: true })
+  }
+
+  async function toggleFullscreen() {
+    const section = laboratory.current
+    if (!section) return
+    if (expanded) {
+      closeExpanded()
+      return
+    }
+    if (document.fullscreenElement === section) {
+      await document.exitFullscreen().catch(() => {})
+      return
+    }
+    if (document.fullscreenEnabled) {
+      try {
+        await section.requestFullscreen()
+        return
+      } catch {
+        // Some browser and iframe settings block native fullscreen.
+      }
+    }
+    setScreenMode('expanded')
+    fullscreenButton.current?.focus({ preventScroll: true })
+  }
+
   return (
     <main className="page" data-enter>
-      <header className="page-header">
+      <header className="page-header" inert={expanded}>
         <div>
           <p className="context">Виртуальная лаборатория</p>
           <h1>Стоячие волны<br className="title-break" /> на струне</h1>
         </div>
         <p className="purpose">Исследуй, как масса груза и толщина струны влияют на частоту колебаний.</p>
       </header>
-      <section className="laboratory" aria-label="Лабораторная установка" data-moment="instrument">
+      <section ref={laboratory} className={expanded ? 'laboratory is-expanded' : 'laboratory'}
+        aria-label="Лабораторная установка" data-moment="instrument"
+        onKeyDown={event => {
+          if (expanded && event.key === 'Escape') {
+            event.preventDefault()
+            closeExpanded()
+          }
+        }}>
         <div className="lab-tools">
           <span className="stage-title">Установка</span>
           <div className="toggles">
             <button type="button" role="switch" aria-checked={lab.slow} onClick={lab.changeSpeed}>
               <span className="toggle-indicator" aria-hidden="true" /> Замедление ×40
             </button>
-            <button type="button" role="switch" aria-checked={lab.sound} onClick={lab.changeSound}>
+            <button type="button" role="switch" aria-checked={lab.sound} onClick={lab.changeSound}
+              title={lab.slow ? 'Звук воспроизводится только в реальном времени' : undefined}>
               <span className="toggle-indicator" aria-hidden="true" /> Звук
+            </button>
+            <button type="button" className="fullscreen-toggle" ref={fullscreenButton} onClick={toggleFullscreen}
+              aria-label={fullscreenLabel} title={fullscreenLabel}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={screenMode ? 'M2 5h3V2m9 3h-3V2M2 11h3v3m9-3h-3v3' : 'M5 2H2v3m9-3h3v3M2 11v3h3m9-3v3h-3'} />
+              </svg>
+              <span className="fullscreen-label">{screenMode ? 'Выйти' : fullscreenLabel}</span>
             </button>
           </div>
         </div>
@@ -88,7 +150,7 @@ function App() {
         </div>
         <p className="instructions">Выбери струну и груз. Потяни струну вбок за середину и отпусти.</p>
       </section>
-      <Results lab={lab} />
+      <Results lab={lab} inert={expanded} />
     </main>
   )
 }

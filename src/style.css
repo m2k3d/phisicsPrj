@@ -54,6 +54,18 @@ h1 { font: 500 clamp(2.5rem, 5.2vw, 5rem)/0.98 Georgia, "Times New Roman", serif
   font-size: 0.81rem;
 }
 .toggles button:hover, .view-reset:hover, .watch-actions button:hover { background: #ffffff13; }
+.toggles .fullscreen-toggle { justify-content: center; min-width: 38px; border-color: #586b78; white-space: nowrap; }
+.fullscreen-toggle svg { flex: none; }
+.laboratory:is(:fullscreen, .is-expanded) {
+  display: grid; grid-template-rows: auto minmax(310px, 1fr) auto auto;
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0;
+  overflow: auto; overscroll-behavior: contain;
+}
+.laboratory.is-expanded { position: fixed; inset: 0; z-index: 10; height: 100dvh; }
+body:has(.laboratory.is-expanded) { overflow: hidden; }
+.page:has(.laboratory.is-expanded) { animation: none; }
+.laboratory:is(:fullscreen, .is-expanded) .stage { min-height: 0; }
+.laboratory:is(:fullscreen, .is-expanded) .lab-tools { position: sticky; top: 0; z-index: 2; }
 .toggle-indicator { position: relative; display: block; width: 25px; height: 14px; border: 1px solid #82929e; border-radius: 20px; }
 .toggle-indicator::after {
   content: ""; position: absolute; width: 8px; height: 8px; top: 2px; left: 2px;
@@ -102,6 +114,7 @@ h1 { font: 500 clamp(2.5rem, 5.2vw, 5rem)/0.98 Georgia, "Times New Roman", serif
 .viewport { position: absolute; inset: 0; cursor: grab; }
 .viewport:active { cursor: grabbing; }
 .viewport canvas { display: block; }
+.scene-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 0.9rem; }
 .view-reset {
   position: absolute; top: 8px; right: 11px; color: #eff6f8;
   border-color: #84909a; background: #293744b0;
@@ -165,6 +178,9 @@ th { font-weight: 680; color: var(--muted); background: #e8e1d5; }
   .readout { font-size: 1.35rem; }
   .lab-tools { padding-inline: 10px; }
   .lab-tools button { gap: 4px; padding-inline: 5px; }
+  .fullscreen-label { display: none; }
+  .laboratory:is(:fullscreen, .is-expanded) { grid-template-rows: auto minmax(375px, 1fr) auto auto; }
+  .laboratory:is(:fullscreen, .is-expanded) .bench { flex: 1 0 240px; height: auto; }
   .experiment-controls { padding-inline: 12px; }
   .instructions { padding-inline: 12px; }
   .pluck-button { margin-left: 0; }
@@ -172,7 +188,8 @@ th { font-weight: 680; color: var(--muted); background: #e8e1d5; }
 }
 @media (max-width: 390px) {
   .page { width: calc(100% - 20px); }
-  .stage-title { font-size: 0.61rem; }
+  .stage-title { display: none; }
+  .toggles { margin-left: auto; }
   .instruments { gap: 5px; margin-inline: 6px; }
   .instrument { padding-inline: 7px; }
   .watch-actions button { padding-inline: 4px; }

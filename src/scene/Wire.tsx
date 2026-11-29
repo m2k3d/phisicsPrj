@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { CylinderGeometry, Mesh, Plane, PlaneGeometry, Vector3 } from 'three'
+import { CylinderGeometry, Group, Mesh, Plane, PlaneGeometry, Vector3 } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { getAmplitude, getDisplacement, type DiameterMm } from '../physics/string'
+import { getAmplitude, getDisplacement, getSuspensionAngle, type DiameterMm } from '../physics/string'
 import type { Experiment } from '../useExperiment'
-import { boardY, hookY } from './parts'
-
-const midpointY = (boardY + hookY) / 2
-const wirePlane = new Plane(new Vector3(0, 0, 1), 0)
 const intersection = new Vector3()
 const vertexShader = `
   varying vec2 surfaceUv;
@@ -25,17 +21,25 @@ const fragmentShader = `
   }
 `
 
-export function Wire({ x, diameter, lab, controls }: {
-  x: number
+export function Wire({ top, end, diameter, lab, controls, children }: {
+  top: Vector3
+  end: Vector3
   diameter: DiameterMm
   lab: Experiment
   controls: RefObject<OrbitControlsImpl | null>
+  children: ReactNode
 }) {
   const selected = lab.diameter === diameter
   const dragging = useRef<{ id: number; fromX: number } | null>(null)
   const envelope = useRef<Mesh>(null)
-  const cylinder = useMemo(() => new CylinderGeometry(diameter * 0.029, diameter * 0.029, 3, 10, 48), [diameter])
-  const ribbon = useMemo(() => new PlaneGeometry(2, 3, 20, 40), [])
+  const suspension = useRef<Group>(null)
+  const length = top.distanceTo(end)
+  const midpoint = useMemo(() => end.clone().sub(top).multiplyScalar(0.5), [top, end])
+  const wirePlane = useMemo(() => new Plane(new Vector3(0, 0, 1), -top.z), [top])
+  // Keep sub-pixel steel wires visible at the initial viewing distance.
+  const radius = 0.00042 + diameter * 0.00065
+  const cylinder = useMemo(() => new CylinderGeometry(radius, radius, length, 8, 40), [radius, length])
+  const ribbon = useMemo(() => new PlaneGeometry(2, length, 16, 32), [length])
   const cylinderBase = useMemo(() => cylinder.attributes.position.clone(), [cylinder])
   const ribbonBase = useMemo(() => ribbon.attributes.position.clone(), [ribbon])
   const lastWidth = useRef(0)
@@ -67,15 +71,20 @@ export function Wire({ x, diameter, lab, controls }: {
     const time = motion.clock.elapsedSeconds(performance.now())
     const amplitudeM = pluck ? getAmplitude(pluck, time) : 0
     const oscillating = amplitudeM > 0.00038
-    if (oscillating) invalidate()
-    const displacementM = selected ? motion.dragM ?? (pluck && lab.slow && oscillating ? getDisplacement(pluck, time, 0.5) : 0) : 0
+    const dragM = selected ? motion.dragM : null
+    const angle = dragM !== null
+      ? getSuspensionAngle(dragM, 0)
+      : pluck ? getSuspensionAngle(pluck.initialDisplacementM, time) : 0
+    if (suspension.current) suspension.current.rotation.z = angle
+    if (oscillating || (pluck && angle !== 0)) invalidate()
+    const displacementM = dragM ?? (pluck && lab.slow && oscillating ? getDisplacement(pluck, time, 0.5) : 0)
     const widthM = lab.slow ? 0 : amplitudeM
-    const bend = displacementM * 10
+    const bend = displacementM
 
-    if (Math.abs(bend - lastDisplacement.current) > 0.00004 || (bend === 0 && lastDisplacement.current !== 0)) {
+    if (Math.abs(bend - lastDisplacement.current) > 0.000004 || (bend === 0 && lastDisplacement.current !== 0)) {
       const points = cylinder.attributes.position
       for (let i = 0; i < points.count; i++) {
-        const arc = Math.cos(Math.PI * cylinderBase.getY(i) / 3)
+        const arc = Math.cos(Math.PI * cylinderBase.getY(i) / length)
         points.setX(i, cylinderBase.getX(i) + bend * arc)
       }
       points.needsUpdate = true
@@ -86,8 +95,8 @@ export function Wire({ x, diameter, lab, controls }: {
     if (widthM <= 0.00038 || Math.abs(widthM - lastWidth.current) < 0.000012) return
     const points = ribbon.attributes.position
     for (let i = 0; i < points.count; i++) {
-      const arc = Math.cos(Math.PI * ribbonBase.getY(i) / 3)
-      points.setX(i, ribbonBase.getX(i) * widthM * 10 * arc)
+      const arc = Math.cos(Math.PI * ribbonBase.getY(i) / length)
+      points.setX(i, ribbonBase.getX(i) * widthM * arc)
     }
     points.needsUpdate = true
     lastWidth.current = widthM
@@ -108,7 +117,7 @@ export function Wire({ x, diameter, lab, controls }: {
     if (!drag || drag.id !== event.pointerId || lab.motion.current.dragM === null) return
     event.stopPropagation()
     if (!event.ray.intersectPlane(wirePlane, intersection)) return
-    lab.motion.current.dragM = Math.min(0.023, Math.max(-0.023, (intersection.x - drag.fromX) / 10))
+    lab.motion.current.dragM = Math.min(0.023, Math.max(-0.023, intersection.x - drag.fromX))
     invalidate()
   }
 
@@ -126,18 +135,22 @@ export function Wire({ x, diameter, lab, controls }: {
   }
 
   return (
-    <group position={[x, midpointY, 0]}>
-      <mesh geometry={cylinder} frustumCulled={false}>
-        <meshStandardMaterial color={selected ? '#f0af59' : '#bfcdd5'} metalness={0.19} roughness={0.34} />
-      </mesh>
-      <mesh ref={envelope} geometry={ribbon} visible={false} frustumCulled={false}>
-        <shaderMaterial transparent depthWrite={false} vertexShader={vertexShader} fragmentShader={fragmentShader} />
-      </mesh>
-      <mesh visible={false} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
-        onPointerOver={event => { event.nativeEvent.target instanceof HTMLElement && (event.nativeEvent.target.style.cursor = lab.mass ? 'grab' : 'pointer') }}
-        onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
-        <boxGeometry args={[0.28, 2.40, 0.17]} />
-      </mesh>
+    <group ref={suspension} position={top}>
+      {children}
+      <group position={midpoint}>
+        <mesh geometry={cylinder} frustumCulled={false}>
+          <meshStandardMaterial color={selected ? '#f0af59' : '#c8d5dd'}
+            emissive={selected ? '#a26022' : '#52626b'} emissiveIntensity={0.48} metalness={0.19} roughness={0.34} />
+        </mesh>
+        <mesh ref={envelope} geometry={ribbon} visible={false} frustumCulled={false}>
+          <shaderMaterial transparent depthWrite={false} vertexShader={vertexShader} fragmentShader={fragmentShader} />
+        </mesh>
+        <mesh visible={false} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+          onPointerOver={event => { event.nativeEvent.target instanceof HTMLElement && (event.nativeEvent.target.style.cursor = lab.mass ? 'grab' : 'pointer') }}
+          onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
+          <boxGeometry args={[0.044, length * 0.62, 0.026]} />
+        </mesh>
+      </group>
     </group>
   )
 }
