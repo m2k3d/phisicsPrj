@@ -12,6 +12,7 @@ export type Motion = {
 
 type Result = Reading & { diameter: DiameterMm; mass: MassG; theoreticalHz: number }
 type Stopwatch = { startS: number | null; accumulatedS: number }
+export type CableEnd = 'AMP_OUT' | 'SCOPE' | 'PICKUP_HI' | 'PICKUP_LO' | 'AMP_IN_HI' | 'AMP_IN_LO'
 
 export function useExperiment() {
   const [diameter, setDiameter] = useState<DiameterMm>(0.3)
@@ -23,6 +24,8 @@ export function useExperiment() {
   const [results, setResults] = useState<Result[]>([])
   const [watchS, setWatchS] = useState(0)
   const [watchRunning, setWatchRunning] = useState(false)
+  const [disconnected, setDisconnected] = useState<Partial<Record<DiameterMm, CableEnd[]>>>({})
+  const cableState = useRef(disconnected)
   const conditions = useRef({ diameter, mass })
   const motion = useRef<Motion>({ clock: createSimulationClock(performance.now()), pluck: null, dragM: null })
   const modelTime = useRef(createSimulationClock(performance.now()))
@@ -57,13 +60,17 @@ export function useExperiment() {
     }
   }, [])
 
+  function clearReading() {
+    pending.current = null
+    setReading(null)
+    setPhase('idle')
+  }
+
   function clearMeasurement() {
     motion.current.pluck = null
     motion.current.dragM = null
-    pending.current = null
     audio.current.silence()
-    setReading(null)
-    setPhase('idle')
+    clearReading()
   }
 
   function selectString(next: DiameterMm) {
@@ -73,16 +80,30 @@ export function useExperiment() {
     setDiameter(next)
   }
 
-  function mountWeight(next: MassG | null) {
-    if (conditions.current.mass === next) return
+  function mountWeight(next: MassG | null, target = conditions.current.diameter) {
+    if (conditions.current.mass === next && conditions.current.diameter === target) return
     clearMeasurement()
-    conditions.current.mass = next
+    conditions.current = { diameter: target, mass: next }
+    setDiameter(target)
     setMass(next)
   }
 
+  function setCableEnd(target: DiameterMm, side: CableEnd, connected: boolean) {
+    const current = cableState.current
+    const ends = current[target] ?? []
+    if (connected === !ends.includes(side)) return
+    cableState.current = { ...current, [target]: connected ? ends.filter(end => end !== side) : [...ends, side] }
+    setDisconnected(cableState.current)
+    if (conditions.current.diameter === target) clearReading()
+  }
+
   function startDrag(next: DiameterMm) {
-    selectString(next)
-    if (conditions.current.mass === null) return false
+    const { diameter, mass } = conditions.current
+    if (mass === null) {
+      selectString(next)
+      return false
+    }
+    if (next !== diameter) return false
     clearMeasurement()
     motion.current.dragM = 0
     return true
@@ -96,12 +117,14 @@ export function useExperiment() {
     const current = { frequencyHz, initialDisplacementM: displacementM }
     motion.current.pluck = current
     motion.current.clock.reset(performance.now())
-    pending.current = {
-      meter: createFrequencyMeter(time => getDisplacement(current, time, 0.5)),
-      diameter, mass, theoreticalHz: frequencyHz,
+    if (!cableState.current[diameter]?.length) {
+      pending.current = {
+        meter: createFrequencyMeter(time => getDisplacement(current, time, 0.5)),
+        diameter, mass, theoreticalHz: frequencyHz,
+      }
+      setPhase('measuring')
+      setReading(null)
     }
-    setPhase('measuring')
-    setReading(null)
     if (sound && !slow) audio.current.play(frequencyHz, Math.abs(displacementM))
   }
 
@@ -139,8 +162,8 @@ export function useExperiment() {
   }
 
   return {
-    diameter, mass, slow, sound, phase, reading, results, watchS, watchRunning, motion,
-    selectString, mountWeight, startDrag, pluck, changeSpeed, changeSound, toggleWatch, resetWatch,
+    diameter, mass, slow, sound, phase, reading, results, watchS, watchRunning, motion, disconnected,
+    selectString, mountWeight, setCableEnd, startDrag, pluck, changeSpeed, changeSound, toggleWatch, resetWatch,
   }
 }
 

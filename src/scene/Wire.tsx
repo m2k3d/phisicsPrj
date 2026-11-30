@@ -103,7 +103,7 @@ export function Wire({ top, end, diameter, lab, controls, children }: {
   })
 
   function start(event: ThreeEvent<PointerEvent>) {
-    if (event.button !== 0 || !event.isPrimary || dragging.current) return
+    if (event.button !== 0 || !event.isPrimary || dragging.current || controls.current?.enabled === false) return
     event.stopPropagation()
     if (!event.ray.intersectPlane(wirePlane, intersection) || !lab.startDrag(diameter)) return
     dragging.current = { id: event.pointerId, fromX: intersection.x }
@@ -146,7 +146,11 @@ export function Wire({ top, end, diameter, lab, controls, children }: {
           <shaderMaterial transparent depthWrite={false} vertexShader={vertexShader} fragmentShader={fragmentShader} />
         </mesh>
         <mesh visible={false} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
-          onPointerOver={event => { event.nativeEvent.target instanceof HTMLElement && (event.nativeEvent.target.style.cursor = lab.mass ? 'grab' : 'pointer') }}
+          onPointerOver={event => {
+            if (event.nativeEvent.target instanceof HTMLElement) {
+              event.nativeEvent.target.style.cursor = lab.mass === null ? 'pointer' : selected ? 'grab' : ''
+            }
+          }}
           onPointerOut={event => { if (event.nativeEvent.target instanceof HTMLElement) event.nativeEvent.target.style.cursor = '' }}>
           <boxGeometry args={[0.044, length * 0.62, 0.026]} />
         </mesh>

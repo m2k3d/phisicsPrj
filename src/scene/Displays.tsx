@@ -18,7 +18,7 @@ function useDisplayTexture(width: number, height: number) {
   return display
 }
 
-function drawScope(ctx: CanvasRenderingContext2D, lab: Pick<Experiment, 'reading' | 'phase' | 'diameter' | 'motion'>) {
+function drawScope(ctx: CanvasRenderingContext2D, lab: Pick<Experiment, 'reading' | 'phase' | 'diameter' | 'motion'>, connected: boolean) {
   const { reading, phase, diameter } = lab
   const pluck = lab.motion.current.pluck
   const channel = strings.indexOf(diameter) + 1
@@ -48,7 +48,7 @@ function drawScope(ctx: CanvasRenderingContext2D, lab: Pick<Experiment, 'reading
   ctx.fillStyle = color
   ctx.font = '600 21px system-ui'
   ctx.fillText(`CH${channel} · Смещение, мм`, left, 32)
-  ctx.fillText(reading ? `${format(reading.frequencyHz)} Гц` : phase === 'measuring' ? 'Измерение…' : '— Гц', left, 276)
+  ctx.fillText(!connected ? 'Нет сигнала' : reading ? `${format(reading.frequencyHz)} Гц` : phase === 'measuring' ? 'Измерение…' : '— Гц', left, 276)
   ctx.fillStyle = '#c2dce3'
   ctx.font = '17px system-ui'
   ctx.fillText(`${Math.round(duration * 1000)} мс`, 416, 276)
@@ -83,12 +83,13 @@ export function ScopeDisplay({ lab }: { lab: Experiment }) {
   const { ctx, texture } = useDisplayTexture(512, 300)
   const invalidate = useThree(state => state.invalidate)
   const { diameter, phase, reading, motion } = lab
+  const connected = !lab.disconnected[diameter]?.length
 
   useLayoutEffect(() => {
-    drawScope(ctx, { diameter, phase, reading, motion })
+    drawScope(ctx, { diameter, phase, reading, motion }, connected)
     texture.needsUpdate = true
     invalidate()
-  }, [ctx, diameter, invalidate, motion, phase, reading, texture])
+  }, [connected, ctx, diameter, invalidate, motion, phase, reading, texture])
 
   return (
     <mesh position-z={0.00015}>

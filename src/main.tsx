@@ -3,12 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { massesG, strings } from './physics/string'
 import { Bench } from './scene/Bench'
 import { Results, format } from './Results'
-import { useExperiment, type Experiment } from './useExperiment'
+import { useExperiment, type CableEnd, type Experiment } from './useExperiment'
 import './style.css'
 
 function Instruments({ lab }: { lab: Experiment }) {
   const { phase, reading, watchS, watchRunning, toggleWatch, resetWatch } = lab
-  const status = phase === 'measuring'
+  const disconnected = Boolean(lab.disconnected[lab.diameter]?.length)
+  const status = disconnected ? 'Кабель струны отключён' : phase === 'measuring'
     ? 'Измеряет пять периодов…'
     : phase === 'measured' ? 'Измерение завершено' : lab.mass === null ? 'Ожидает груз на струне' : 'Готов к измерению'
 
@@ -20,7 +21,9 @@ function Instruments({ lab }: { lab: Experiment }) {
           <span data-testid="frequency">{reading ? format(reading.frequencyHz) : '—'}</span>
           <span className="unit">Гц</span>
         </div>
-        <p className="sensor-status" data-phase={phase}><i aria-hidden="true" />{status}</p>
+        <p className="sensor-status" data-phase={disconnected ? 'disconnected' : phase} aria-live="polite">
+          <i aria-hidden="true" />{status}
+        </p>
       </div>
       <div className="instrument">
         <h2>Секундомер</h2>
@@ -37,6 +40,30 @@ function Instruments({ lab }: { lab: Experiment }) {
   )
 }
 
+const cableEnds = [
+  ['PICKUP_HI', 'Датчик +'],
+  ['PICKUP_LO', 'Датчик −'],
+  ['AMP_IN_HI', 'Вход предусилителя +'],
+  ['AMP_IN_LO', 'Вход предусилителя −'],
+  ['AMP_OUT', 'Выход предусилителя'],
+  ['SCOPE', 'Осциллограф'],
+] as const satisfies readonly (readonly [CableEnd, string])[]
+
+function CableControls({ lab }: { lab: Experiment }) {
+  return (
+    <details>
+      <summary>Разъёмы выбранной струны</summary>
+      <div className="choices">
+        {cableEnds.map(([side, label]) => {
+          const connected = !lab.disconnected[lab.diameter]?.includes(side)
+          return <button key={side} type="button" aria-pressed={connected}
+            onClick={() => lab.setCableEnd(lab.diameter, side, !connected)}>{label}</button>
+        })}
+      </div>
+    </details>
+  )
+}
+
 function App() {
   const lab = useExperiment()
   const laboratory = useRef<HTMLElement>(null)
@@ -46,9 +73,11 @@ function App() {
   const fullscreenLabel = screenMode ? 'Выйти из полноэкранного режима' : 'На весь экран'
 
   useEffect(() => {
-    function syncFullscreen(event: Event) {
-      if (event.target !== laboratory.current) return
+    let wasFullscreen = false
+    function syncFullscreen() {
       const active = document.fullscreenElement === laboratory.current
+      if (active === wasFullscreen) return
+      wasFullscreen = active
       setScreenMode(active ? 'native' : null)
       if (!active) fullscreenButton.current?.focus({ preventScroll: true })
     }
@@ -70,6 +99,7 @@ function App() {
     }
     if (document.fullscreenElement === section) {
       await document.exitFullscreen().catch(() => {})
+      if (document.fullscreenElement !== section) setScreenMode(null)
       return
     }
     if (document.fullscreenEnabled) {
@@ -123,7 +153,7 @@ function App() {
         </div>
         <div className="stage">
           <Instruments lab={lab} />
-          <Bench lab={lab} />
+          <Bench lab={lab} fullscreen={screenMode !== null} />
         </div>
         <div className="experiment-controls">
           <fieldset>
@@ -148,7 +178,11 @@ function App() {
             Щипнуть струну <span aria-hidden="true">↗</span>
           </button>
         </div>
-        <p className="instructions">Выбери струну и груз. Потяни струну вбок за середину и отпусти.</p>
+        <div className="instructions">
+          <p>Перетащи груз из лотка на крючок, затем потяни струну вбок за середину и отпусти.
+            Вынь штекер сигнального кабеля и верни его в подсвеченное гнездо, чтобы восстановить сигнал.</p>
+          <CableControls lab={lab} />
+        </div>
       </section>
       <Results lab={lab} inert={expanded} />
     </main>

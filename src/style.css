@@ -57,10 +57,11 @@ h1 { font: 500 clamp(2.5rem, 5.2vw, 5rem)/0.98 Georgia, "Times New Roman", serif
 .toggles .fullscreen-toggle { justify-content: center; min-width: 38px; border-color: #586b78; white-space: nowrap; }
 .fullscreen-toggle svg { flex: none; }
 .laboratory:is(:fullscreen, .is-expanded) {
-  display: grid; grid-template-rows: auto minmax(310px, 1fr) auto auto;
+  display: grid; grid-template-rows: auto minmax(310px, 1fr);
   width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0;
   overflow: auto; overscroll-behavior: contain;
 }
+.laboratory:is(:fullscreen, .is-expanded) > :is(.experiment-controls, .instructions) { display: none; }
 .laboratory.is-expanded { position: fixed; inset: 0; z-index: 10; height: 100dvh; }
 body:has(.laboratory.is-expanded) { overflow: hidden; }
 .page:has(.laboratory.is-expanded) { animation: none; }
@@ -107,6 +108,7 @@ body:has(.laboratory.is-expanded) { overflow: hidden; }
 .sensor-status i { flex: 0 0 6px; height: 6px; border-radius: 50%; background: #8eacb8; }
 .sensor-status[data-phase="measuring"] i { background: #ffc47e; }
 .sensor-status[data-phase="measured"] i { background: #a9dbad; }
+.sensor-status[data-phase="disconnected"] i { background: #ff9b87; }
 .watch-actions { display: flex; gap: 5px; margin: 6px 0; }
 .watch-actions button { border-color: #556b76; min-height: 33px; flex: 1; justify-content: center; }
 
@@ -145,6 +147,9 @@ fieldset legend { padding: 0; margin-bottom: 6px; color: var(--muted); }
 .pluck-button:disabled { background: #e6ded0; color: #64594d; border-color: #d1c5b7; }
 .pluck-button span { margin-left: 8px; }
 .instructions { padding: 0 18px 13px; color: var(--muted); font-size: 0.84rem; }
+.instructions details { margin-top: 5px; }
+.instructions summary { width: fit-content; cursor: pointer; }
+.instructions details .choices { margin-top: 6px; }
 
 .observations { display: grid; grid-template-columns: 1.13fr 1fr; gap: 24px; margin-top: 27px; }
 .observation { padding-top: 12px; border-top: 1px solid #ab9f8e; min-width: 0; }
@@ -179,7 +184,7 @@ th { font-weight: 680; color: var(--muted); background: #e8e1d5; }
   .lab-tools { padding-inline: 10px; }
   .lab-tools button { gap: 4px; padding-inline: 5px; }
   .fullscreen-label { display: none; }
-  .laboratory:is(:fullscreen, .is-expanded) { grid-template-rows: auto minmax(375px, 1fr) auto auto; }
+  .laboratory:is(:fullscreen, .is-expanded) { grid-template-rows: auto minmax(375px, 1fr); }
   .laboratory:is(:fullscreen, .is-expanded) .bench { flex: 1 0 240px; height: auto; }
   .experiment-controls { padding-inline: 12px; }
   .instructions { padding-inline: 12px; }

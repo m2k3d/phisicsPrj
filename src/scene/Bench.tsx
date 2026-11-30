@@ -8,19 +8,20 @@ import type { Experiment } from '../useExperiment'
 import { Apparatus } from './Apparatus'
 import { viewPosition, viewTarget, viewZoom } from './view'
 
-function Camera({ controls, version }: {
+function Camera({ controls, version, fullscreen }: {
   controls: React.RefObject<OrbitControlsImpl | null>
   version: number
+  fullscreen: boolean
 }) {
   const { camera, size, invalidate } = useThree()
   const zoom = viewZoom(size.width, size.height)
-  const previous = useRef<{ zoom: number; version: number }>(null)
+  const previous = useRef<{ zoom: number; version: number; fullscreen: boolean }>(null)
 
   useLayoutEffect(() => {
     if (!(camera instanceof OrthographicCamera) || zoom <= 0) return
     const last = previous.current
-    previous.current = { zoom, version }
-    if (last?.version === version) {
+    previous.current = { zoom, version, fullscreen }
+    if (last?.version === version && last.fullscreen === fullscreen) {
       camera.zoom *= zoom / last.zoom
       camera.updateProjectionMatrix()
       invalidate()
@@ -41,22 +42,24 @@ function Camera({ controls, version }: {
       orbit.enableDamping = damping
     }
     invalidate()
-  }, [camera, controls, invalidate, version, zoom])
+  }, [camera, controls, fullscreen, invalidate, version, zoom])
 
   return (
-    <OrbitControls ref={controls} target={viewTarget} enablePan={false}
+    <OrbitControls ref={controls} target={viewTarget}
       minZoom={zoom * 0.78} maxZoom={zoom * 2.45}
       minAzimuthAngle={-0.53} maxAzimuthAngle={0.53}
       minPolarAngle={Math.PI * 0.24} maxPolarAngle={Math.PI * 0.51} />
   )
 }
 
-function Stage({ lab, version, onReady }: { lab: Experiment; version: number; onReady: () => void }) {
+function Stage({ lab, version, fullscreen, onReady }: {
+  lab: Experiment; version: number; fullscreen: boolean; onReady: () => void
+}) {
   const controls = useRef<OrbitControlsImpl>(null)
   useEffect(onReady, [onReady])
   return (
     <>
-      <Camera controls={controls} version={version} />
+      <Camera controls={controls} version={version} fullscreen={fullscreen} />
       <hemisphereLight args={['#eaf3ff', '#8c97a4', 1.2]} />
       <directionalLight position={[-1, 2, 1.6]} color="#fff0de" intensity={2.1} />
       <directionalLight position={[0.5, 1, -1.4]} color="#d0e6ff" intensity={1.15} />
@@ -86,7 +89,7 @@ class GraphicsBoundary extends Component<{ children: ReactNode }, { failed: bool
   render() { return this.state.failed ? <StaticBench /> : this.props.children }
 }
 
-export function Bench({ lab }: { lab: Experiment }) {
+export function Bench({ lab, fullscreen }: { lab: Experiment; fullscreen: boolean }) {
   const [version, setVersion] = useState(0)
   const [ready, setReady] = useState(false)
   const onReady = useCallback(() => setReady(true), [])
@@ -97,7 +100,7 @@ export function Bench({ lab }: { lab: Experiment }) {
           <Canvas orthographic camera={{ position: viewPosition, near: 0.1, far: 100 }}
             dpr={[1, 1.6]} frameloop="demand" fallback={<StaticBench />}>
             <Suspense fallback={null}>
-              <Stage lab={lab} version={version} onReady={onReady} />
+              <Stage lab={lab} version={version} fullscreen={fullscreen} onReady={onReady} />
             </Suspense>
           </Canvas>
           {!ready && <p className="scene-loading" role="status">Загрузка установки…</p>}

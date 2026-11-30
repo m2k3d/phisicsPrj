@@ -93,20 +93,34 @@ def export_models(directory):
         f"STR_{tag}_HOOK_SEAT": [sources[f"HOOK_CRIMP_{tag}"], sources[f"HOOK_WIRE_{tag}"]]
         for tag in ("01", "02", "03")
     }
-    moving = {mesh for meshes in hook_meshes.values() for mesh in meshes}
+    isolated = {**hook_meshes, "BENCH_SURFACE": [sources["BENCH_HPL_TOP"]]}
+    for tag in ("01", "02", "03"):
+        cables = [f"CABLE_COAX_CH_{tag}"] + [
+            f"CABLE_{device}_{tag}_TAIL_{lead}" for device in ("PU", "PREAMP") for lead in (1, 2)
+        ]
+        plugs = [f"COAX_{tag}_{side}_PLUG" for side in ("AMP", "SCOPE")] + [
+            f"LEAD_{tag}_{device}_{lead}" for device in ("SENSOR", "AMP") for lead in (1, 2)
+        ]
+        isolated.update({name: [sources[name]] for name in cables})
+        for plug in plugs:
+            isolated[plug] = [obj for obj in sources.values()
+                              if obj.type == "MESH" and descendant_of(obj, sources[plug])]
+    separate = {mesh for meshes in isolated.values() for mesh in meshes}
     static = [obj for name in STATIC_COLLECTIONS for obj in bpy.data.collections[name].objects
-              if obj.type == "MESH" and obj.name != "OSCILLOSCOPE_DISPLAY_SURFACE" and obj not in moving]
+              if obj.type == "MESH" and obj.name != "OSCILLOSCOPE_DISPLAY_SURFACE" and obj not in separate]
     apparatus = bpy.data.collections.new("Web apparatus")
     bpy.context.scene.collection.children.link(apparatus)
     origin = sources["LAB_ROOT"].matrix_world.inverted()
     anchors = [obj.name for obj in bpy.data.collections["06_ATTACHMENTS"].objects
                if obj.name.startswith(("STR_", "RACK_SLOT_")) and obj.type == "EMPTY"]
-    for name in ["LAB_ROOT", "OSCILLOSCOPE_DISPLAY", "STOPWATCH_DISPLAY", *anchors]:
-        source = sources[name]
-        source.name = "Source_" + name
-        anchor = add_anchor(name, origin @ source.matrix_world, apparatus)
-        if name in hook_meshes:
-            batch_geometry(hook_meshes[name], source.matrix_world.inverted(), apparatus, depsgraph, parent=anchor)
+    for name in dict.fromkeys(["LAB_ROOT", "OSCILLOSCOPE_DISPLAY", "STOPWATCH_DISPLAY", *anchors, *isolated]):
+        source = sources.get(name)
+        matrix = source.matrix_world.copy() if source is not None else sources["LAB_ROOT"].matrix_world
+        if source is not None:
+            source.name = "Source_" + name
+        anchor = add_anchor(name, origin @ matrix, apparatus)
+        if name in isolated:
+            batch_geometry(isolated[name], matrix.inverted(), apparatus, depsgraph, parent=anchor)
     batch_geometry(static, origin, apparatus, depsgraph)
     export(directory / "lab-apparatus.glb", apparatus)
 
