@@ -76,8 +76,9 @@ body:has(.laboratory.is-expanded) { overflow: hidden; }
 [aria-checked="true"] .toggle-indicator::after { transform: translateX(11px); background: #f0b777; }
 
 .stage {
+  --instrument-column: clamp(195px, 20.5%, 243px);
   display: grid;
-  grid-template-columns: clamp(195px, 20.5%, 243px) minmax(0, 1fr);
+  grid-template-columns: var(--instrument-column) minmax(0, 1fr);
   align-items: end;
   min-height: 460px;
   border-top: 1px solid #4b5b67;
@@ -85,8 +86,9 @@ body:has(.laboratory.is-expanded) { overflow: hidden; }
     linear-gradient(168deg, #283541 2%, #465868 52%, #87949f 97%);
   color: var(--stage-text);
 }
-.instruments { align-self: end; display: grid; gap: 10px; margin: 0 0 22px 18px; z-index: 1; }
+.instruments { grid-area: 1 / 1; align-self: end; display: grid; gap: 10px; margin: 0 0 22px 18px; z-index: 1; pointer-events: none; }
 .instrument {
+  pointer-events: auto;
   padding: 14px 13px 11px;
   border: 1px solid #768993;
   border-bottom-color: #344853;
@@ -112,7 +114,7 @@ body:has(.laboratory.is-expanded) { overflow: hidden; }
 .watch-actions { display: flex; gap: 5px; margin: 6px 0; }
 .watch-actions button { border-color: #556b76; min-height: 33px; flex: 1; justify-content: center; }
 
-.bench { position: relative; align-self: stretch; min-width: 0; }
+.bench { grid-area: 1 / 1 / 2 / -1; position: relative; align-self: stretch; min-width: 0; padding-left: var(--instrument-column); }
 .viewport { position: absolute; inset: 0; cursor: grab; }
 .viewport:active { cursor: grabbing; }
 .viewport canvas { display: block; }
@@ -124,6 +126,7 @@ body:has(.laboratory.is-expanded) { overflow: hidden; }
 .view-reset:hover { background: #293744; }
 .view-reset span { font-size: 1rem; }
 .scene-fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 5px; }
+.scene-loading, .scene-fallback { left: var(--instrument-column); }
 .scene-fallback img { display: block; max-width: 100%; max-height: min(54vw, 380px); object-fit: contain; }
 .scene-fallback p { padding: 0 12px; text-align: center; font-size: 0.78rem; }
 
@@ -176,7 +179,7 @@ th { font-weight: 680; color: var(--muted); background: #e8e1d5; }
   .page-header { display: block; margin-bottom: 19px; }
   .title-break { display: initial; }
   .purpose { max-width: 43ch; margin-top: 12px; }
-  .stage { display: flex; flex-direction: column; gap: 0; align-items: stretch; min-height: 0; }
+  .stage { --instrument-column: 0px; display: flex; flex-direction: column; gap: 0; align-items: stretch; min-height: 0; }
   .bench { order: -1; height: clamp(260px, 68vw, 353px); }
   .view-reset { top: auto; left: 7px; right: auto; bottom: 8px; }
   .instruments { align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 10px 11px; }

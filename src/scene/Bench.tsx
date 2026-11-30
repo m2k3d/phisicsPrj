@@ -8,17 +8,20 @@ import type { Experiment } from '../useExperiment'
 import { Apparatus } from './Apparatus'
 import { viewPosition, viewTarget, viewZoom } from './view'
 
-function Camera({ controls, version, fullscreen }: {
+function Camera({ controls, version, fullscreen, leftInset }: {
   controls: React.RefObject<OrbitControlsImpl | null>
   version: number
   fullscreen: boolean
+  leftInset: number
 }) {
   const { camera, size, invalidate } = useThree()
-  const zoom = viewZoom(size.width, size.height)
+  const zoom = viewZoom(size.width - leftInset, size.height)
   const previous = useRef<{ zoom: number; version: number; fullscreen: boolean }>(null)
 
   useLayoutEffect(() => {
     if (!(camera instanceof OrthographicCamera) || zoom <= 0) return
+    // Keep the overview centered beside the instruments while rendering to the full canvas.
+    camera.setViewOffset(size.width, size.height, -leftInset / 2, 0, size.width, size.height)
     const last = previous.current
     previous.current = { zoom, version, fullscreen }
     if (last?.version === version && last.fullscreen === fullscreen) {
@@ -42,7 +45,7 @@ function Camera({ controls, version, fullscreen }: {
       orbit.enableDamping = damping
     }
     invalidate()
-  }, [camera, controls, fullscreen, invalidate, version, zoom])
+  }, [camera, controls, fullscreen, invalidate, leftInset, size.height, size.width, version, zoom])
 
   return (
     <OrbitControls ref={controls} target={viewTarget}
@@ -52,14 +55,14 @@ function Camera({ controls, version, fullscreen }: {
   )
 }
 
-function Stage({ lab, version, fullscreen, onReady }: {
-  lab: Experiment; version: number; fullscreen: boolean; onReady: () => void
+function Stage({ lab, version, fullscreen, leftInset, onReady }: {
+  lab: Experiment; version: number; fullscreen: boolean; leftInset: number; onReady: () => void
 }) {
   const controls = useRef<OrbitControlsImpl>(null)
   useEffect(onReady, [onReady])
   return (
     <>
-      <Camera controls={controls} version={version} fullscreen={fullscreen} />
+      <Camera controls={controls} version={version} fullscreen={fullscreen} leftInset={leftInset} />
       <hemisphereLight args={['#eaf3ff', '#8c97a4', 1.2]} />
       <directionalLight position={[-1, 2, 1.6]} color="#fff0de" intensity={2.1} />
       <directionalLight position={[0.5, 1, -1.4]} color="#d0e6ff" intensity={1.15} />
@@ -90,17 +93,27 @@ class GraphicsBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 export function Bench({ lab, fullscreen }: { lab: Experiment; fullscreen: boolean }) {
+  const bench = useRef<HTMLDivElement>(null)
+  const [leftInset, setLeftInset] = useState(0)
   const [version, setVersion] = useState(0)
   const [ready, setReady] = useState(false)
   const onReady = useCallback(() => setReady(true), [])
+  useLayoutEffect(() => {
+    const element = bench.current!
+    setLeftInset(parseFloat(getComputedStyle(element).paddingLeft))
+    const observer = new ResizeObserver(([entry]) => setLeftInset(entry.contentRect.left))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <div className="bench" data-testid="bench">
+    <div ref={bench} className="bench" data-testid="bench">
       <div className="viewport" aria-label="Трёхмерная установка">
         <GraphicsBoundary>
           <Canvas orthographic camera={{ position: viewPosition, near: 0.1, far: 100 }}
             dpr={[1, 1.6]} frameloop="demand" fallback={<StaticBench />}>
             <Suspense fallback={null}>
-              <Stage lab={lab} version={version} fullscreen={fullscreen} onReady={onReady} />
+              <Stage lab={lab} version={version} fullscreen={fullscreen} leftInset={leftInset} onReady={onReady} />
             </Suspense>
           </Canvas>
           {!ready && <p className="scene-loading" role="status">Загрузка установки…</p>}

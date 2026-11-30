@@ -26,11 +26,12 @@ async function projectPoint(page: Page, point: readonly [number, number, number]
   const canvas = page.locator('canvas')
   await expect(canvas).toBeVisible()
   const bounds = (await canvas.boundingBox())!
+  const leftInset = await page.getByTestId('bench').evaluate(bench => parseFloat(getComputedStyle(bench).paddingLeft))
   const camera = new OrthographicCamera(-bounds.width / 2, bounds.width / 2, bounds.height / 2, -bounds.height / 2)
-  camera.zoom = viewZoom(bounds.width, bounds.height)
+  camera.zoom = viewZoom(bounds.width - leftInset, bounds.height)
   camera.position.set(...viewPosition)
   camera.lookAt(...viewTarget)
-  camera.updateProjectionMatrix()
+  camera.setViewOffset(bounds.width, bounds.height, -leftInset / 2, 0, bounds.width, bounds.height)
   camera.updateMatrixWorld()
   const screen = new Vector3(...point).project(camera)
   return {
@@ -76,6 +77,8 @@ test('разворачивает установку и сохраняет воз
     const bounds = (await canvas.boundingBox())!
     return Math.round(bounds.y + bounds.height)
   }).toBe(await page.evaluate(() => window.innerHeight))
+  await expect.poll(async () => (await canvas.boundingBox())!.x).toBe(0)
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBe(await page.evaluate(() => window.innerWidth))
   await expect.poll(async () => (await canvas.boundingBox())!.height).toBeGreaterThan(initial.height)
   await dragWire(page, -0.110)
   await expect(page.getByTestId('frequency')).toHaveText('70,30')
