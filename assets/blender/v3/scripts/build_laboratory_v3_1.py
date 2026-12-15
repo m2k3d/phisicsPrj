@@ -1,5 +1,6 @@
 """Add the approved measurement system to a copy of the V3 Blender scene."""
 
+import json
 import math
 import os
 import runpy
@@ -10,6 +11,8 @@ from mathutils import Vector
 
 
 HERE = Path(__file__).resolve().parent
+HORIZ = json.loads((HERE.parent / "horiz.json").read_text(encoding="utf-8"))
+VERT = json.loads((HERE.parent / "vert.json").read_text(encoding="utf-8"))
 MODEL_DIR = Path(os.environ.get("LAB_V3_OUTPUT_DIR", HERE.parent)).resolve()
 SOURCE = MODEL_DIR / "laboratory_v3.blend"
 OUTPUT = MODEL_DIR / "laboratory_v3_1.blend"
@@ -302,15 +305,15 @@ def pickups(root):
     outputs = []
     for i, x in enumerate(CHANNELS, 1):
         tag = f"{i:02}"
-        p = x + 6.5
-        pickup = empty(f"PICKUP_{tag}", (p, POLE_Y, POLE_Z), PICKUP_GROUP, root)
+        pickup = empty(f"PICKUP_{tag}", (x, POLE_Y, POLE_Z), PICKUP_GROUP, root)
         pickup.rotation_euler.x = PITCH
         pickup["reference"] = "Eisco PH0731"
         pickup["housing_mm"] = [80, 35, 25]
         pickup["angle_from_vertical_deg"] = 14
         pickup["active_geometry"] = "provisional coil and pole arrangement"
         jacks = sensor_shell(pickup, tag)
-        pickup_support(rail, pickup, p, tag)
+        empty(f"PU_{tag}_POLE_FACE", (0, 0.3, 0), PICKUP_GROUP, pickup)
+        pickup_support(rail, pickup, x, tag)
         outputs.append((pickup, jacks))
     return outputs
 
@@ -320,9 +323,35 @@ def knob(name, x, z, r, depth, parent):
                 (x, -.3, z), "scope_case", 5, parent, 36, sharp_rings=True)
     grip.rotation_euler = FRONT
     for i, (dx, dz) in enumerate(circle(r - .22, 16)):
-        rib = block(f"{name}_RIB_{i:02}", (1.0, depth - 2.8, .82),
-                    (x + dx, -.3 - depth / 2, z + dz), "scope_dark", 5, parent, .24)
-        rib.rotation_euler.y = -math.atan2(dz, dx)
+        rib = block(f"{name}_RIB_{i:02}", (1.0, .82, depth - 2.8),
+                    (dx, dz, depth / 2), "scope_dark", 5, grip, .24)
+        rib.rotation_euler.z = math.atan2(dz, dx)
+    return grip
+
+
+def dial_scale(base, bold, axis, label, x, stops, value_key, unit):
+    # Angles on the panel are clockwise from twelve o'clock. Only the cap,
+    # its ribs and the white inlay turn around the spindle.
+    z, depth = 129, 7.1
+    grip = knob("SCOPE_KNOB_" + axis, x, z, 8.1, depth, base)
+    grip.rotation_euler.rotate_axis("Z", -math.radians(stops[0]["clockwiseDeg"]))
+    prism(grip.name + "_INDEX",
+          [(-.82, 1.65), (.82, 1.65), (.82, 5.4), (0, 6.85), (-.82, 5.4)],
+          .24, (0, 0, depth + .09), 5, grip, "legend")
+    lettering("SCOPE_LABEL_" + label, label, 6.3, (x, -.12, 152.5), "mark", 5, base, bold)
+    lettering(f"SCOPE_{label}_UNIT", unit, 5.6 if label == "VERT" else 6.4,
+              (x, -.12, 115), "mark", 5, base, bold)
+    for stop in stops:
+        angle = math.radians(stop["clockwiseDeg"])
+        value = str(stop[value_key])
+        dx, dz = math.sin(angle), math.cos(angle)
+        tick = block(f"SCOPE_{label}_TICK_" + value, (.88, .12, 2.6),
+                     (x + 10.6 * dx, -.08, z + 10.6 * dz), "mark", 5, base)
+        tick.rotation_euler.y = angle
+        # Leave space for the decimal labels beside the radial ticks.
+        radius = 15.9 + max(0, len(value) - 2) * 1.5 * abs(dx)
+        lettering(f"SCOPE_{label}_VALUE_" + value, value.replace(".", ","), 6.7 if label == "VERT" else 7.45,
+                  (x + radius * dx, -.12, z + radius * dz), "mark", 5, base, bold)
 
 
 def rear_vent(scope):
@@ -387,18 +416,18 @@ def scope(root, regular, bold, mono):
               (x, 74.2, z), "bezel", 5, base, .4)
         lettering(f"SCOPE_REAR_PORT_LABEL_{i}", name.replace("_", " "), 2.7,
                   (x, 77.43, z + 9.5), "legend", 5, base, regular, (math.pi / 2, 0, math.pi))
-    for label, x, z in (("HORIZ", 62, 145), ("VERT", 91, 145), ("TRIG", 112, 114)):
-        lettering("SCOPE_LABEL_" + label, label, 3.7, (x, -.055, z), "mark", 5, base, regular)
-    for label, x, z, r, d in (("HORIZONTAL", 62, 129, 8.1, 7.1),
-                              ("VERTICAL", 91, 129, 8.0, 7.1),
-                              ("TRIGGER", 110, 100, 7.8, 7.3),
-                              ("SELECT", 101, 52, 8.95, 8.5)):
+    dial_scale(base, bold, "HORIZONTAL", "HORIZ", 64, HORIZ, "msPerDiv", "мс/дел")
+    dial_scale(base, bold, "VERTICAL", "VERT", 105, VERT, "unitsPerDiv", "отн. ед./дел")
+    lettering("SCOPE_LABEL_SELECT", "SELECT", 6.3, (110, -.12, 67), "mark", 5, base, bold)
+    lettering("SCOPE_LABEL_TRIG", "TRIG", 3.7, (110, -.12, 110.5), "mark", 5, base, regular)
+    for label, x, z, r, d in (("TRIGGER", 110, 100, 7.8, 7.3),
+                              ("SELECT", 110, 51, 8.95, 8.5)):
         knob("SCOPE_KNOB_" + label, x, z, r, d, base)
     for i, (x, z, text, color) in enumerate((
             (57, 105, "CURSOR", "scope_dark"), (79, 105, "MEAS", "scope_dark"),
             (57, 90, "AUTO", "scope_dark"), (79, 90, "SINGLE", "ch1"),
             (57, 75, "MENU", "scope_dark"), (79, 75, "RUN", "ch2"),
-            (53, 51, "1", "ch1"), (66, 51, "2", "ch2"), (79, 51, "3", "ch3"), (110, 72, "4", "ch4"),
+            (53, 51, "1", "ch1"), (66, 51, "2", "ch2"), (79, 51, "3", "ch3"), (92, 51, "4", "ch4"),
            ), 1):
         w = 18.5 if len(text) > 1 else 10
         block(f"SCOPE_KEY_{i:02}", (w, 2.8, 8.15), (x, -1.4, z), color, 5, base, 1.6)
@@ -435,7 +464,7 @@ def screen_preview(pivot, font, mono):
     # The studio trace is the derivative of the model displacement, normalized
     # for illustration. Material and geometry of the glass have a separate pivot.
     left, right, center = -68, 68, 0.0
-    start, stop = -.007, .077
+    start, stop = 0, 10 * HORIZ[0]["msPerDiv"] / 1000
     frequency = 91.326
     tau = .35
     omega = math.tau * frequency
@@ -483,7 +512,7 @@ def screen_preview(pivot, font, mono):
             ("UNITS", "U / Uпик", (37, 35, .13), 5, "ui", font),
             ("FREQUENCY", f"{frequency:.2f}".replace(".", ",") + " Гц", (-68, -36, .13), 7.45, "ui", mono),
             ("WINDOW", "5 периодов · 54,75 мс", (-16, -36.7, .13), 4.7, "ui", font),
-            ("TIME", "t, мс", (60, -36.7, .13), 4.5, "ui", font),
+            ("TIME", f'{HORIZ[0]["msPerDiv"]} мс/дел', (46, -36.7, .13), 4.5, "ui", font),
             ):
         lettering("DEMO_SCOPE_" + name, value, size, pos, mat, 8, pivot, selected_font, (0, 0, 0), align="LEFT")
 
@@ -576,7 +605,7 @@ def harness(root, sensors, amp_ports, amp_out, scope_ports, scope_body, amp_powe
     sensor_pairs = []
     for i, ((pickup, jacks), receivers) in enumerate(zip(sensors, amp_ports), 1):
         tag = f"{i:02}"
-        p = CHANNELS[i - 1] + 6.5
+        p = pickup.location.x * 1000
         upstream = [plugs(port, f"LEAD_{tag}_SENSOR_{k}", "pair_hot" if k == 1 else "cable")
                     for k, port in enumerate(jacks, 1)]
         downstream = [plugs(port, f"LEAD_{tag}_AMP_{k}", "pair_hot" if k == 1 else "cable")

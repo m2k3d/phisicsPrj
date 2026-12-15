@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createStringAudio } from './audio'
 import { createSimulationClock } from './physics/clock'
 import { createFrequencyMeter, type Reading } from './physics/meter'
+import { pickupPosition, pickupProjection } from './physics/pickup'
 import { getDisplacement, getStringParameters, type DiameterMm, type MassG, type Pluck } from './physics/string'
 
 export type Motion = {
@@ -24,6 +25,7 @@ export function useExperiment() {
   const [results, setResults] = useState<Result[]>([])
   const [watchS, setWatchS] = useState(0)
   const [watchRunning, setWatchRunning] = useState(false)
+  const [watchMarkS, setWatchMarkS] = useState<number | null>(null)
   const [disconnected, setDisconnected] = useState<Partial<Record<DiameterMm, CableEnd[]>>>({})
   const cableState = useRef(disconnected)
   const conditions = useRef({ diameter, mass })
@@ -119,7 +121,7 @@ export function useExperiment() {
     motion.current.clock.reset(performance.now())
     if (!cableState.current[diameter]?.length) {
       pending.current = {
-        meter: createFrequencyMeter(time => getDisplacement(current, time, 0.5)),
+        meter: createFrequencyMeter(time => getDisplacement(current, time, pickupPosition) * pickupProjection),
         diameter, mass, theoreticalHz: frequencyHz,
       }
       setPhase('measuring')
@@ -151,19 +153,28 @@ export function useExperiment() {
       watch.current.accumulatedS += now - watch.current.startS
       watch.current.startS = null
       setWatchS(watch.current.accumulatedS)
+      setWatchMarkS(null)
       setWatchRunning(false)
     }
+  }
+
+  function toggleWatchMark() {
+    const { startS, accumulatedS } = watch.current
+    if (startS === null) return
+    const elapsed = accumulatedS + modelTime.current.elapsedSeconds(performance.now()) - startS
+    setWatchMarkS(previous => previous === null ? elapsed : null)
   }
 
   function resetWatch() {
     watch.current = { startS: null, accumulatedS: 0 }
     setWatchS(0)
+    setWatchMarkS(null)
     setWatchRunning(false)
   }
 
   return {
-    diameter, mass, slow, sound, phase, reading, results, watchS, watchRunning, motion, disconnected,
-    selectString, mountWeight, setCableEnd, startDrag, pluck, changeSpeed, changeSound, toggleWatch, resetWatch,
+    diameter, mass, slow, sound, phase, reading, results, watchS, watchRunning, watchMarkS, motion, disconnected,
+    selectString, mountWeight, setCableEnd, startDrag, pluck, changeSpeed, changeSound, toggleWatch, toggleWatchMark, resetWatch,
   }
 }
 

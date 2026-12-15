@@ -17,12 +17,21 @@ MAX_PLUCK = 23
 TOP, END = 435, 135
 SLOPE = MAX_PLUCK * math.pi / (TOP - END)
 BREAK = MAX_PLUCK / SLOPE
+# The free lower end swings by up to 10% of the midpoint pull. Bound its
+# contribution in the horizontal plane and the change in each point's height.
+MAX_SWING = math.atan2(0.10 * MAX_PLUCK, TOP - END)
+VERTICAL_DRIFT = (TOP - END) * (1 - math.cos(MAX_SWING)) + MAX_PLUCK * math.sin(MAX_SWING)
+SWING_SLOPE = math.sin(MAX_SWING)
+SWING_INTERCEPT = (TOP + VERTICAL_DRIFT) * SWING_SLOPE + SLOPE * VERTICAL_DRIFT
 # A conservative bound for the first-mode disk and for a string pulled
 # between endpoints with its grip at Z = 260..310 mm.
-SLABS = (
-    (END, END + BREAK, SLOPE, -SLOPE * END),
-    (END + BREAK, TOP - BREAK, 0, MAX_PLUCK),
-    (TOP - BREAK, TOP, -SLOPE, SLOPE * TOP),
+SLABS = tuple(
+    (bottom, top, slope - SWING_SLOPE, intercept + SWING_INTERCEPT)
+    for bottom, top, slope, intercept in (
+        (END - VERTICAL_DRIFT, END + BREAK, SLOPE, -SLOPE * END),
+        (END + BREAK, TOP - BREAK, 0, MAX_PLUCK),
+        (TOP - BREAK, TOP + VERTICAL_DRIFT, -SLOPE, SLOPE * TOP),
+    )
 )
 AXES = [(math.cos(math.radians(i)), math.sin(math.radians(i))) for i in range(0, 360, 5)]
 GROUPS = ("05_INSTRUMENTS", "09_PICKUPS", "10_CABLING")
@@ -116,6 +125,25 @@ def check_cable_routes(objects):
     return len(jackets)
 
 
+def check_dial(objects, axis, label, value_key):
+    path = Path(__file__).resolve().parents[1] / f"{label.lower()}.json"
+    stops = json.loads(path.read_text(encoding="utf-8"))
+    grip = objects["SCOPE_KNOB_" + axis]
+    pointer = objects[grip.name + "_INDEX"]
+    assert pointer.parent == grip
+    tip = max(geometry(pointer)[0], key=lambda v: (v - xyz(grip)).length)
+    origin = xyz(grip)
+    start = math.degrees(math.atan2(tip.x - origin.x, tip.z - origin.z))
+    assert abs(start - stops[0]["clockwiseDeg"]) < .01
+    for stop in stops:
+        value = stop[value_key]
+        for part in ("TICK", "VALUE"):
+            mark = objects[f"SCOPE_{label}_{part}_{value}"]
+            assert mark.parent == objects["OSCILLOSCOPE"]
+            offset = xyz(mark) - origin
+            assert abs(math.degrees(math.atan2(offset.x, offset.z)) - stop["clockwiseDeg"]) < .01
+
+
 def verify():
     scene = bpy.context.scene
     objects = scene.objects
@@ -127,12 +155,34 @@ def verify():
     assert all(obj.scale[:] == (1.0, 1.0, 1.0) for obj in objects)
     bpy.context.view_layer.update()
     assert xyz(objects["LAB_ROOT"]).length < .001
-    for i, (x, _) in enumerate(CHANNELS, 1):
+    check_dial(objects, "HORIZONTAL", "HORIZ", "msPerDiv")
+    check_dial(objects, "VERTICAL", "VERT", "unitsPerDiv")
+    keys = [xyz(objects[f"SCOPE_KEY_{i:02}"]) for i in range(7, 11)]
+    for left, right in zip(keys, keys[1:]):
+        assert (right - left - Vector((13, 0, 0))).length < .001
+    select = xyz(objects["SCOPE_KNOB_SELECT"])
+    label = xyz(objects["SCOPE_LABEL_SELECT"])
+    assert abs(select.z - keys[-1].z) < .001 and select.x - keys[-1].x > 16.5
+    assert abs(label.x - select.x) < .001 and label.z - select.z > 12
+    pole_frame = {}
+    for i, (x, radius) in enumerate(CHANNELS, 1):
         tag = f"{i:02}"
         for suffix, z in (("TOP", TOP), ("MID", 285), ("END", END), ("HOOK_SEAT", 115)):
             assert (xyz(objects[f"STR_{tag}_{suffix}"]) - Vector((x, 0, z))).length < .001
-        assert (xyz(objects[f"PICKUP_{tag}"]) - Vector((x + 6.5, 8.2, 410))).length < .002
+        assert (xyz(objects[f"PICKUP_{tag}"]) - Vector((x, 8.2, 410))).length < .002
         assert abs(math.degrees(objects[f"PICKUP_{tag}"].rotation_euler.x) - 14) < .001
+        pole = objects[f"PU_{tag}_POLE_FACE"]
+        pole_face = xyz(pole)
+        normal = pole.matrix_world.to_quaternion() @ Vector((0, -1, 0))
+        distance = -pole_face.y / normal.y
+        crossing = pole_face + normal * distance
+        assert normal.y < 0 and distance > 0
+        assert abs(crossing.x - x) < .002 and END < crossing.z < TOP
+        pole_frame[tag] = {
+            "offset_x_mm": round(crossing.x - x, 3),
+            "axis_intersection_height_mm": round(crossing.z, 3),
+            "axis_to_wire_surface_at_rest_mm": round(distance - radius / -normal.y, 3),
+        }
         assert objects[f"CABLE_COAX_CH_{tag}"]["path"] == f"PREAMP OUT {i} → OSC CH{i}"
         for side in ("HI", "LO"):
             assert f"PREAMP_IN_{tag}_{side}" in objects and f"PU_{tag}_{side}" in objects
@@ -201,6 +251,7 @@ def verify():
         "acrylic_to_board_mm": round(z_board - z_case, 3),
         "working_length_mm": TOP - END,
         "checked_cable_jackets": routed_jackets,
+        "pickup_pole_alignment": pole_frame,
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return result

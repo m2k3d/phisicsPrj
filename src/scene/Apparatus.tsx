@@ -3,9 +3,12 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { OrthographicCamera, Quaternion, Vector3, type Object3D } from 'three'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import { pickupPosition } from '../physics/pickup'
 import { getStringParameters, massesG, strings, type DiameterMm, type MassG } from '../physics/string'
 import type { Experiment } from '../useExperiment'
-import { ScopeDisplay, StopwatchDisplay } from './Displays'
+import { StopwatchDisplay } from './Displays'
+import { getScopeButtons, getScopeDials, getWatchButtons, InstrumentControls } from './InstrumentControls'
+import type { Scope } from './useScope'
 import { DropRing } from './DropRing'
 import { SignalCable, type Connector } from './SignalCable'
 import { Wire } from './Wire'
@@ -34,7 +37,8 @@ function getApparatus(source: Object3D, weightSource: Object3D) {
   const stopwatch = pose(requiredNode(apparatus, 'STOPWATCH_DISPLAY'))
 
   const channels = strings.map((diameter, i) => {
-    const name = `STR_0${i + 1}`
+    const tag = `0${i + 1}`
+    const name = `STR_${tag}`
     const anchor = (suffix: string) => requiredNode(apparatus, `${name}_${suffix}`)
     const top = anchor('TOP').getWorldPosition(new Vector3())
     const end = anchor('END').getWorldPosition(new Vector3())
@@ -45,13 +49,21 @@ function getApparatus(source: Object3D, weightSource: Object3D) {
         top.y <= end.y || mid.distanceTo(top.clone().lerp(end, 0.5)) > 0.0005) {
       throw new Error(`Неверные точки крепления струны ${name}`)
     }
+    const pole = pose(requiredNode(apparatus, `PU_${tag}_POLE_FACE`))
+    // Blender local −Y looks out of the pole and maps to glTF local +Z.
+    const poleAxis = new Vector3(0, 0, 1).applyQuaternion(pole.quaternion)
+    const axialGap = (top.z - pole.position.z) / poleAxis.z
+    const expected = top.clone().lerp(end, pickupPosition)
+    if (poleAxis.z < 0.9 || axialGap <= 0 ||
+        pole.position.addScaledVector(poleAxis, axialGap).distanceTo(expected) > 0.0002) {
+      throw new Error(`Полюс датчика не совмещён со струной ${name}`)
+    }
     const hookObject = anchor('HOOK_SEAT')
     const seat = pose(hookObject)
     const hook = { ...seat, position: seat.position.clone().sub(top) }
     hookObject.removeFromParent()
     hookObject.position.set(0, 0, 0)
     hookObject.quaternion.identity()
-    const tag = `0${i + 1}`
     function connector(id: Connector['id'], node: string, length: number): Connector {
       const object = requiredNode(apparatus, node)
       const { position, quaternion } = pose(object)
@@ -89,7 +101,10 @@ function getApparatus(source: Object3D, weightSource: Object3D) {
     slot: pose(requiredNode(apparatus, `RACK_SLOT_${mass}`)),
   }))
   const disposeTabletop = textureTabletop(requiredNode(apparatus, 'BENCH_SURFACE'))
-  return { apparatus, channels, weights, scope, stopwatch, disposeTabletop }
+  const scopeButtons = getScopeButtons(apparatus)
+  const scopeDials = getScopeDials(apparatus)
+  const watchButtons = getWatchButtons(apparatus)
+  return { apparatus, channels, weights, scope, scopeButtons, scopeDials, stopwatch, watchButtons, disposeTabletop }
 }
 
 function Weight({ object, dragging, onGrab }: {
@@ -106,9 +121,11 @@ function Weight({ object, dragging, onGrab }: {
   )
 }
 
-export function Apparatus({ lab, controls }: {
+export function Apparatus({ lab, controls, scope, onFocusScope }: {
   lab: Experiment
   controls: RefObject<OrbitControlsImpl | null>
+  scope: Scope
+  onFocusScope?: () => void
 }) {
   const [{ scene: apparatus }, { scene: weights }] = useGLTF([
     `${modelsPath}lab-apparatus.glb`, `${modelsPath}lab-weights.glb`,
@@ -160,11 +177,14 @@ export function Apparatus({ lab, controls }: {
   return (
     <>
       <primitive object={model.apparatus} />
-      <group {...model.scope}>
-        <group rotation-x={displayRotation}><ScopeDisplay lab={lab} /></group>
-      </group>
+      <InstrumentControls pose={model.scope} buttons={model.scopeButtons} dials={model.scopeDials}
+        scope={scope} controls={controls} onFocus={onFocusScope}
+        watchButtons={model.watchButtons} watchQuaternion={model.stopwatch.quaternion}
+        onWatch={{ toggle: lab.toggleWatch, mark: lab.toggleWatchMark, reset: lab.resetWatch }} />
       <group {...model.stopwatch}>
-        <group rotation-x={displayRotation}><StopwatchDisplay seconds={lab.watchS} /></group>
+        <group rotation-x={displayRotation}>
+          <StopwatchDisplay seconds={lab.watchMarkS ?? lab.watchS} marked={lab.watchMarkS !== null} />
+        </group>
       </group>
       {model.channels.map(({ diameter, top, end, hook, seat, hookObject, cables }) => (
         <group key={diameter}>

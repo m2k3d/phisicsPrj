@@ -1,0 +1,7 @@
+[
+  { "unitsPerDiv": 1,    "clockwiseDeg": -110 },
+  { "unitsPerDiv": 0.5,  "clockwiseDeg": -55 },
+  { "unitsPerDiv": 0.25, "clockwiseDeg":   0 },
+  { "unitsPerDiv": 0.1,  "clockwiseDeg":  55 },
+  { "unitsPerDiv": 0.05, "clockwiseDeg": 110 }
+]

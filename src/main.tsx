@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { LabHelp } from './LabHelp'
 import { massesG, strings } from './physics/string'
 import { Bench } from './scene/Bench'
 import { Results, format } from './Results'
@@ -7,7 +8,7 @@ import { useExperiment, type CableEnd, type Experiment } from './useExperiment'
 import './style.css'
 
 function Instruments({ lab }: { lab: Experiment }) {
-  const { phase, reading, watchS, watchRunning, toggleWatch, resetWatch } = lab
+  const { phase, reading, watchS, watchRunning, watchMarkS, toggleWatch, resetWatch } = lab
   const disconnected = Boolean(lab.disconnected[lab.diameter]?.length)
   const status = disconnected ? 'Кабель струны отключён' : phase === 'measuring'
     ? 'Измеряет пять периодов…'
@@ -28,13 +29,14 @@ function Instruments({ lab }: { lab: Experiment }) {
       <div className="instrument">
         <h2>Секундомер</h2>
         <div className="readout watch" aria-label="Время модели">
-          <span data-testid="stopwatch">{format(watchS, 3)}</span><span className="unit">с</span>
+          <span data-testid="stopwatch">{format(watchMarkS ?? watchS, 3)}</span><span className="unit">с</span>
         </div>
         <div className="watch-actions">
           <button type="button" onClick={toggleWatch}>{watchRunning ? 'Стоп' : 'Пуск'}</button>
           <button type="button" onClick={resetWatch}>Сброс</button>
         </div>
-        <p className="watch-note">Время модели учитывает замедление</p>
+        <p className="watch-note" role="status">{watchMarkS === null
+          ? 'Время модели учитывает замедление' : 'Метка зафиксирована · отсчёт идёт'}</p>
       </div>
     </aside>
   )
@@ -117,10 +119,9 @@ function App() {
   return (
     <main className="page" data-enter>
       <header className="page-header" inert={expanded}>
-        <div>
-          <p className="context">Виртуальная лаборатория</p>
-          <h1>Стоячие волны<br className="title-break" /> на струне</h1>
-        </div>
+        <p className="context">Виртуальная лаборатория</p>
+        <LabHelp />
+        <h1>Стоячие волны<br className="title-break" /> на струне</h1>
         <p className="purpose">Исследуй, как масса груза и толщина струны влияют на частоту колебаний.</p>
       </header>
       <section ref={laboratory} className={expanded ? 'laboratory is-expanded' : 'laboratory'}

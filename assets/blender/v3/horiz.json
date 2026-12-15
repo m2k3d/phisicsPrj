@@ -1,0 +1,7 @@
+[
+  { "msPerDiv": 20, "clockwiseDeg": -110 },
+  { "msPerDiv": 10, "clockwiseDeg": -55 },
+  { "msPerDiv":  5, "clockwiseDeg":   0 },
+  { "msPerDiv":  2, "clockwiseDeg":  55 },
+  { "msPerDiv":  1, "clockwiseDeg": 110 }
+]

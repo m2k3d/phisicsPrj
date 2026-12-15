@@ -1,5 +1,5 @@
 export const measuredPeriods = 5
-const sampleRateHz = 8192
+export const sampleRateHz = 8192
 
 export type Reading = {
   frequencyHz: number

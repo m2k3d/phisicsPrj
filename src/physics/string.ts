@@ -1,6 +1,6 @@
 const gravityMS2 = 9.81
 const steelDensityKgM3 = 7800
-const lengthM = 0.30
+export const lengthM = 0.30
 const decayTimeS = 0.35
 const suspensionLengthM = 0.35
 const suspensionDampingPerS = 1.8
@@ -38,6 +38,14 @@ export function getDisplacement(pluck: Pluck, elapsedS: number, position: number
   const shape = Math.sin(Math.PI * position)
   const phase = 2 * Math.PI * pluck.frequencyHz * elapsedS
   return Math.sign(pluck.initialDisplacementM) * getAmplitude(pluck, elapsedS) * shape * Math.cos(phase)
+}
+
+export function getVelocity(pluck: Pluck, elapsedS: number, position: number) {
+  if (position === 0 || position === 1) return 0
+  const omega = 2 * Math.PI * pluck.frequencyHz
+  const phase = omega * elapsedS
+  const envelope = Math.sign(pluck.initialDisplacementM) * getAmplitude(pluck, elapsedS) * Math.sin(Math.PI * position)
+  return envelope * (-Math.cos(phase) / decayTimeS - omega * Math.sin(phase))
 }
 
 export function getSuspensionAngle(pullM: number, elapsedS: number) {

@@ -36,6 +36,13 @@ def batch_geometry(objects, transform, collection, depsgraph, parent=None):
     batches = defaultdict(list)
     for source in objects:
         mesh = copy_mesh(source, depsgraph, transform, collection)
+        if source.name in ("SCOPE_KNOB_HORIZONTAL_INDEX", "SCOPE_KNOB_VERTICAL_INDEX"):
+            # Keep each pointer attached to its own rotating cap.
+            name = source.name
+            source.name = "Source_" + name
+            mesh.name = name
+            mesh.parent = parent
+            continue
         key = tuple(slot.material.name if slot.material else "" for slot in mesh.material_slots)
         # Acrylic housings need individual depth sorting.
         if any("acrylic" in name.lower() for name in key):
@@ -59,6 +66,17 @@ def add_anchor(name, matrix, collection):
     collection.objects.link(anchor)
     anchor.matrix_basis = matrix
     return anchor
+
+
+def add_knob_index(anchor, depth, collection):
+    data = bpy.data.meshes.new(anchor.name + "_INDEX")
+    front = depth + 0.00023
+    data.from_pydata([(-0.0005, 0.0032, front), (0.0005, 0.0032, front),
+                      (0.0005, 0.0061, front), (-0.0005, 0.0061, front)], [], [(0, 1, 2, 3)])
+    data.materials.append(bpy.data.materials["Measurement | legend"])
+    index = bpy.data.objects.new(data.name, data)
+    collection.objects.link(index)
+    index.parent = anchor
 
 
 def export(path, collection):
@@ -94,6 +112,19 @@ def export_models(directory):
         for tag in ("01", "02", "03")
     }
     isolated = {**hook_meshes, "BENCH_SURFACE": [sources["BENCH_HPL_TOP"]]}
+    scope_keys = {f"SCOPE_KEY_{i:02}": f"SCOPE_KEY_LEGEND_{i:02}" for i in range(1, 11)}
+    scope_keys["SCOPE_POWER_KEY"] = "SCOPE_POWER_MARK"
+    for key, legend in scope_keys.items():
+        # Leave 0.23 mm of clearance after quantization. Scene coordinates are meters.
+        sources[legend].location.y -= 0.00023
+        isolated[key] = [sources[key], sources[legend]]
+    for i in range(1, 4):
+        key = f"STOPWATCH_KEY_{i:02}"
+        isolated[key] = [sources[key]]
+    for knob in ("SCOPE_KNOB_HORIZONTAL", "SCOPE_KNOB_VERTICAL", "SCOPE_KNOB_SELECT"):
+        grip = sources[knob]
+        isolated[knob] = [grip, *grip.children]
+    bpy.context.view_layer.update()
     for tag in ("01", "02", "03"):
         cables = [f"CABLE_COAX_CH_{tag}"] + [
             f"CABLE_{device}_{tag}_TAIL_{lead}" for device in ("PU", "PREAMP") for lead in (1, 2)
@@ -113,6 +144,7 @@ def export_models(directory):
     origin = sources["LAB_ROOT"].matrix_world.inverted()
     anchors = [obj.name for obj in bpy.data.collections["06_ATTACHMENTS"].objects
                if obj.name.startswith(("STR_", "RACK_SLOT_")) and obj.type == "EMPTY"]
+    anchors.extend(f"PU_{tag}_POLE_FACE" for tag in ("01", "02", "03"))
     for name in dict.fromkeys(["LAB_ROOT", "OSCILLOSCOPE_DISPLAY", "STOPWATCH_DISPLAY", *anchors, *isolated]):
         source = sources.get(name)
         matrix = source.matrix_world.copy() if source is not None else sources["LAB_ROOT"].matrix_world
@@ -121,6 +153,8 @@ def export_models(directory):
         anchor = add_anchor(name, origin @ matrix, apparatus)
         if name in isolated:
             batch_geometry(isolated[name], matrix.inverted(), apparatus, depsgraph, parent=anchor)
+        if name == "SCOPE_KNOB_SELECT":
+            add_knob_index(anchor, 0.0085, apparatus)
     batch_geometry(static, origin, apparatus, depsgraph)
     export(directory / "lab-apparatus.glb", apparatus)
 

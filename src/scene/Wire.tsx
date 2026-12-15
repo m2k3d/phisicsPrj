@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'reac
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { CylinderGeometry, Group, Mesh, Plane, PlaneGeometry, Vector3 } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import { pluckX, pluckZ } from '../physics/pickup'
 import { getAmplitude, getDisplacement, getSuspensionAngle, type DiameterMm } from '../physics/string'
 import type { Experiment } from '../useExperiment'
 const intersection = new Vector3()
+const swingAxis = new Vector3(-pluckZ, 0, pluckX)
 const vertexShader = `
   varying vec2 surfaceUv;
   void main() {
@@ -75,7 +77,7 @@ export function Wire({ top, end, diameter, lab, controls, children }: {
     const angle = dragM !== null
       ? getSuspensionAngle(dragM, 0)
       : pluck ? getSuspensionAngle(pluck.initialDisplacementM, time) : 0
-    if (suspension.current) suspension.current.rotation.z = angle
+    suspension.current?.quaternion.setFromAxisAngle(swingAxis, angle)
     if (oscillating || (pluck && angle !== 0)) invalidate()
     const displacementM = dragM ?? (pluck && lab.slow && oscillating ? getDisplacement(pluck, time, 0.5) : 0)
     const widthM = lab.slow ? 0 : amplitudeM
@@ -84,8 +86,9 @@ export function Wire({ top, end, diameter, lab, controls, children }: {
     if (Math.abs(bend - lastDisplacement.current) > 0.000004 || (bend === 0 && lastDisplacement.current !== 0)) {
       const points = cylinder.attributes.position
       for (let i = 0; i < points.count; i++) {
-        const arc = Math.cos(Math.PI * cylinderBase.getY(i) / length)
-        points.setX(i, cylinderBase.getX(i) + bend * arc)
+        const offset = bend * Math.cos(Math.PI * cylinderBase.getY(i) / length)
+        points.setX(i, cylinderBase.getX(i) + offset * pluckX)
+        points.setZ(i, cylinderBase.getZ(i) + offset * pluckZ)
       }
       points.needsUpdate = true
       lastDisplacement.current = bend
@@ -95,8 +98,9 @@ export function Wire({ top, end, diameter, lab, controls, children }: {
     if (widthM <= 0.00038 || Math.abs(widthM - lastWidth.current) < 0.000012) return
     const points = ribbon.attributes.position
     for (let i = 0; i < points.count; i++) {
-      const arc = Math.cos(Math.PI * ribbonBase.getY(i) / length)
-      points.setX(i, ribbonBase.getX(i) * widthM * arc)
+      const offset = ribbonBase.getX(i) * widthM * Math.cos(Math.PI * ribbonBase.getY(i) / length)
+      points.setX(i, offset * pluckX)
+      points.setZ(i, offset * pluckZ)
     }
     points.needsUpdate = true
     lastWidth.current = widthM
@@ -117,7 +121,7 @@ export function Wire({ top, end, diameter, lab, controls, children }: {
     if (!drag || drag.id !== event.pointerId || lab.motion.current.dragM === null) return
     event.stopPropagation()
     if (!event.ray.intersectPlane(wirePlane, intersection)) return
-    lab.motion.current.dragM = Math.min(0.023, Math.max(-0.023, intersection.x - drag.fromX))
+    lab.motion.current.dragM = Math.min(0.023, Math.max(-0.023, (intersection.x - drag.fromX) / pluckX))
     invalidate()
   }
 
