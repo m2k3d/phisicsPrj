@@ -8,10 +8,15 @@ export function format(value: number, digits = 2) {
 
 const left = 58, right = 516, top = 24, bottom = 123
 const center = (top + bottom) / 2
+const timeTickMs = 25
+const amplitudeTickMm = 5
 
 function SignalPlot({ pluck, reading }: { pluck: Pluck | null; reading: Reading | null }) {
-  const durationS = reading ? Math.ceil(reading.endS / 0.01) * 0.01 : 0.10
-  const amplitudeMm = pluck && reading ? Math.ceil(Math.abs(pluck.initialDisplacementM) * 1000) : 10
+  const timeTicks = reading ? Math.max(4, Math.ceil(reading.endS * 1000 / timeTickMs)) : 4
+  const durationS = timeTicks * timeTickMs / 1000
+  const amplitudeMm = pluck && reading
+    ? Math.max(1, Math.ceil(Math.abs(pluck.initialDisplacementM) * 1000 / amplitudeTickMm)) * amplitudeTickMm
+    : 10
   const plotX = (time: number) => left + time / durationS * (right - left)
   const path = pluck && reading ? Array.from({ length: 281 }, (_, i) => {
     const time = i / 280 * durationS
@@ -27,12 +32,12 @@ function SignalPlot({ pluck, reading }: { pluck: Pluck | null; reading: Reading 
         <text x="47" y={y + 4} textAnchor="end">{i === 0 ? amplitudeMm : i === 1 ? '0' : `−${amplitudeMm}`}</text>
         <line className={i === 1 ? 'plot-axis' : 'plot-grid'} x1={left} x2={right} y1={y} y2={y} />
       </g>)}
-      {[0, 1, 2, 3, 4, 5].map(tick => {
-        const time = durationS * tick / 5
-        const x = plotX(time)
+      {Array.from({ length: timeTicks + 1 }, (_, tick) => {
+        const timeMs = tick * timeTickMs
+        const x = plotX(timeMs / 1000)
         return <g key={tick}>
           <line className="plot-grid" x1={x} x2={x} y1={top} y2={bottom} />
-          <text x={x} y="141" textAnchor="middle">{Math.round(time * 1000)}</text>
+          <text x={x} y="141" textAnchor="middle">{timeMs}</text>
         </g>
       })}
       <text x="550" y="141" textAnchor="end">мс</text>

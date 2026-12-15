@@ -201,6 +201,7 @@ test('измеряет все девять сочетаний при прямо�
     }
   }
   await expect(page.getByText('Измерено сочетаний: 9 из 9')).toBeVisible()
+  await expect(page.locator('.plot text[y="141"]')).toHaveText(['0', '25', '50', '75', '100', 'мс'])
   expect(errors).toEqual([])
 })
 

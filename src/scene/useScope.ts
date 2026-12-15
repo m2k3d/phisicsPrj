@@ -8,6 +8,7 @@ import type { Experiment } from '../useExperiment'
 import { format } from '../Results'
 
 export const scopeTimeDivisions = 10
+export const scopeTimeLabelDivisions = 2
 const timeSpansMs = horiz.map(stop => stop.msPerDiv * scopeTimeDivisions)
 const captureMs = timeSpansMs[0]
 export const scopeWindowS = captureMs / 1000
@@ -32,7 +33,9 @@ type ScopeView = { index: number; startMs: number; timesMs: number[]; active: nu
 const initialView: ScopeView = { index: 0, startMs: 0, timesMs: [], active: 0 }
 
 function centeredStartMs(timeMs: number, spanMs: number) {
-  return Math.max(0, Math.min(captureMs - spanMs, timeMs - spanMs / 2))
+  const stepMs = spanMs / scopeTimeDivisions * scopeTimeLabelDivisions
+  const startMs = Math.round((timeMs - spanMs / 2) / stepMs) * stepMs
+  return Math.max(0, Math.min(captureMs - spanMs, startMs))
 }
 
 function revealCursor(view: ScopeView, timeMs: number) {

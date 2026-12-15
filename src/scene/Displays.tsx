@@ -3,7 +3,7 @@ import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { sampleRateHz } from '../physics/meter'
 import { format } from '../Results'
-import { amplitudeDivisions, scopeColors, scopeTimeDivisions, type Scope } from './useScope'
+import { amplitudeDivisions, scopeColors, scopeTimeDivisions, scopeTimeLabelDivisions, type Scope } from './useScope'
 
 function useDisplayTexture(width: number, height: number) {
   const display = useMemo(() => {
@@ -59,7 +59,7 @@ function drawScopeGrid(ctx: CanvasRenderingContext2D, startMs: number, spanMs: n
     ctx.fillText(formatGridValue(value), left - 7, top + i * dy)
   }
   ctx.textBaseline = 'alphabetic'
-  for (let i = 0; i <= scopeTimeDivisions; i += 2) {
+  for (let i = 0; i <= scopeTimeDivisions; i += scopeTimeLabelDivisions) {
     const last = i === scopeTimeDivisions
     ctx.textAlign = last ? 'right' : i === 0 ? 'left' : 'center'
     const value = startMs + i / scopeTimeDivisions * spanMs
