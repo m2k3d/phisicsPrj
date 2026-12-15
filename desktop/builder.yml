@@ -1,0 +1,21 @@
+appId: ru.standing-waves.lab
+productName: Стоячие волны на струне
+executableName: StandingWavesLab
+directories:
+  output: release
+files:
+  - dist/**/*
+  - desktop/main.cjs
+  - desktop/icon.ico
+  - desktop/splash.html
+  - desktop/splash.css
+  - desktop/splash.png
+  - '!node_modules/**'
+win:
+  icon: desktop/icon.ico
+  target:
+    - target: portable
+      arch: x64
+portable:
+  artifactName: Стоячие волны на струне.exe
+  requestExecutionLevel: user
